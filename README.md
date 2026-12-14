@@ -25,7 +25,7 @@ already exist.
 
 | Area | Foundation |
 | --- | --- |
-| Frontend | React 19, Vite, TypeScript, Tailwind CSS, reusable accessible UI primitives, React Router |
+| Frontend | React 19, Vite, TypeScript, Tailwind CSS, shadcn/ui-style composable primitives, React Router |
 | Client data/forms | TanStack Query foundation, React Hook Form, Zod |
 | Backend | Node.js, Express 5, TypeScript, REST-ready routing, Zod validation |
 | Database | MongoDB/Mongoose connection foundation; no application schemas yet |
@@ -52,6 +52,7 @@ SyncDoc/
     src/
       components/common/       # Shared form controls
       components/layout/       # Workspace navigation and shell
+      components/ui/           # Reusable design-system primitives
       pages/auth/              # Login, registration, password-reset UI and validation
       pages/dashboard/         # Sample workspace preview
       App.tsx

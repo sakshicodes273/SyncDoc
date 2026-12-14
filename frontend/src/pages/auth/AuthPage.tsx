@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Check, FileText, LockKeyhole, ShieldCheck } from
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { AuthField } from '../../components/common/AuthField'
+import { Button } from '../../components/ui/button'
 import { forgotPasswordSchema, loginSchema, registerSchema, type AuthFieldName, type AuthFormValues } from './authSchemas'
 
 type AuthMode = 'login' | 'register' | 'forgot'
@@ -27,7 +28,12 @@ const modes = {
   },
 }
 
-const fieldNames: AuthFieldName[] = ['name', 'email', 'password', 'confirmPassword']
+const fieldNames: Record<string, AuthFieldName> = {
+  name: 'name',
+  email: 'email',
+  password: 'password',
+  confirmPassword: 'confirmPassword',
+}
 
 export function AuthPage({ mode }: { mode: AuthMode }) {
   const copy = modes[mode]
@@ -54,8 +60,8 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     if (!result.success) {
       for (const issue of result.error.issues) {
         const fieldName = issue.path[0]
-        if (typeof fieldName === 'string' && fieldNames.includes(fieldName as AuthFieldName)) {
-          setError(fieldName as AuthFieldName, { type: 'validate', message: issue.message })
+        if (typeof fieldName === 'string' && fieldNames[fieldName]) {
+          setError(fieldNames[fieldName], { type: 'validate', message: issue.message })
         }
       }
       return
@@ -145,10 +151,10 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                 )}
               </>
             )}
-            <button className="button button-primary auth-submit" type="submit" disabled={isSubmitting}>
+            <Button className="auth-submit" type="submit" disabled={isSubmitting}>
               {isSubmitting ? 'Please wait…' : copy.submit}
               {!isSubmitting && <ArrowRight size={17} />}
-            </button>
+            </Button>
           </form>
 
           <div className="auth-switch">
