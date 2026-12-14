@@ -39,9 +39,9 @@ export function DashboardPage() {
       </section>
 
       <section className="metrics-grid" aria-label="Workspace summary">
-        <MetricCard title="Total documents" value="12" detail="Across 4 folders" icon={<FileText />} trend="Your workspace" trendUp />
+        <MetricCard title="Total documents" value="12" detail="Across 4 folders" icon={<FileText />} trend="Sample preview" trendUp />
         <MetricCard title="Shared with you" value="04" detail="From 3 collaborators" icon={<Users />} trend="Preview only" />
-        <MetricCard title="Recently updated" value="03" detail="In the last 7 days" icon={<Clock3 />} trend="Your workspace" trendUp />
+        <MetricCard title="Recently updated" value="03" detail="In the last 7 days" icon={<Clock3 />} trend="Sample preview" trendUp />
       </section>
 
       <div className="dashboard-grid">
@@ -112,9 +112,9 @@ export function DashboardPage() {
         </div>
       </section>
 
-      <section className="dashboard-empty-hint">
+      <section className="dashboard-empty-hint" aria-label="New workspace empty state preview">
         <div className="empty-hint-icon"><FolderClosed size={18} /></div>
-        <div><strong>Starting fresh?</strong><p>This is a sample preview. Your workspace will be empty until document storage is connected.</p></div>
+        <div><strong>New workspace empty state</strong><p>When document storage is connected, new workspaces will start here. Cards above are sample content only.</p></div>
         <Link to="/workspace/new-document" aria-label="Create a document"><ArrowRight size={17} /></Link>
       </section>
     </div>

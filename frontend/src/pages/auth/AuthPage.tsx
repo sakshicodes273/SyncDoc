@@ -166,7 +166,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               <Link to="/login" className="back-link"><ArrowLeft size={15} /> Back to sign in</Link>
             )}
           </div>
-          <p className="auth-legal">By continuing, you agree to our <a href="#terms">Terms</a> and <a href="#privacy">Privacy Policy</a>.</p>
+          <p className="auth-legal">Preview only · No information is sent to a server.</p>
         </section>
         <div className="auth-disclaimer">Day 1 preview · Account services are not connected</div>
       </main>

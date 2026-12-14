@@ -31,5 +31,7 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _request, resp
     console.error(error)
   }
 
-  response.status(status).json({ error: { message } })
+  response.status(status).json({
+    error: { message: status >= 500 ? 'An unexpected server error occurred.' : message },
+  })
 }
