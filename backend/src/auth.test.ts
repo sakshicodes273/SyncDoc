@@ -28,17 +28,18 @@ function mockSessionUser(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function sessionCookie(authVersion = 0, expiresIn = '15m'): string {
-  return `${sessionCookieName}=${jwt.sign({ av: authVersion }, env.JWT_SECRET, { subject: userId, expiresIn })}`
+function sessionCookie(authVersion = 0, expiresIn: jwt.SignOptions['expiresIn'] = '15m'): string {
+  const options: jwt.SignOptions = { subject: userId, expiresIn }
+  return `${sessionCookieName}=${jwt.sign({ av: authVersion }, env.JWT_SECRET, options)}`
 }
 
 beforeEach(() => {
-  mongoose.connection.readyState = 1
+  Reflect.set(mongoose.connection, 'readyState', 1)
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
-  mongoose.connection.readyState = 0
+  Reflect.set(mongoose.connection, 'readyState', 0)
 })
 
 describe('authentication API', () => {
@@ -55,7 +56,7 @@ describe('authentication API', () => {
     expect(response.status).toBe(201)
     expect(response.body.user).toEqual({ id: userId, fullName: 'Jordan Davis', email: 'jordan@example.com' })
     expect(response.body.user.passwordHash).toBeUndefined()
-    expect(response.headers['set-cookie'][0]).toContain('HttpOnly')
+    expect(response.headers['set-cookie']?.[0] ?? '').toContain('HttpOnly')
     const storedHash = create.mock.calls[0]?.[0].passwordHash as string
     expect(storedHash).not.toBe('correct-horse-battery')
     expect(await compare('correct-horse-battery', storedHash)).toBe(true)
@@ -86,7 +87,7 @@ describe('authentication API', () => {
       .send({ email: 'jordan@example.com', password: 'correct-horse-battery' })
     expect(success.status).toBe(200)
     expect(success.body.user.passwordHash).toBeUndefined()
-    expect(success.headers['set-cookie'][0]).toContain('HttpOnly')
+    expect(success.headers['set-cookie']?.[0] ?? '').toContain('HttpOnly')
 
     const failure = await request(app)
       .post('/api/auth/login')
@@ -120,7 +121,7 @@ describe('authentication API', () => {
       .set('Cookie', sessionCookie())
 
     expect(response.status).toBe(204)
-    expect(response.headers['set-cookie'][0]).toContain('syncdoc_session=;')
+    expect(response.headers['set-cookie']?.[0] ?? '').toContain('syncdoc_session=;')
     expect(User.updateOne).toHaveBeenCalledWith(
       { _id: userId, authVersion: 0 },
       { $inc: { authVersion: 1 } },
