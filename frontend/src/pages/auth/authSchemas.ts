@@ -1,11 +1,17 @@
 import { z } from 'zod'
 
 const emailField = z.string().trim().email('Enter a valid email address.')
-const passwordField = z.string().min(8, 'Use at least 8 characters.').max(128, 'Use 128 characters or fewer.')
+const passwordField = z.string()
+  .min(8, 'Use at least 8 characters.')
+  .max(128, 'Use 128 characters or fewer.')
+  .refine((value) => new TextEncoder().encode(value).length <= 72, 'Password must not exceed 72 UTF-8 bytes.')
 
 export const loginSchema = z.object({
   email: emailField,
-  password: z.string().min(1, 'Enter your password.'),
+  password: z.string()
+    .min(1, 'Enter your password.')
+    .max(128, 'Use 128 characters or fewer.')
+    .refine((value) => new TextEncoder().encode(value).length <= 72, 'Password must not exceed 72 UTF-8 bytes.'),
 })
 
 export const registerSchema = z.object({

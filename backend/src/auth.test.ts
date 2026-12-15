@@ -57,7 +57,8 @@ describe('authentication API', () => {
     expect(response.body.user).toEqual({ id: userId, fullName: 'Jordan Davis', email: 'jordan@example.com' })
     expect(response.body.user.passwordHash).toBeUndefined()
     expect(response.headers['set-cookie']?.[0] ?? '').toContain('HttpOnly')
-    const storedHash = create.mock.calls[0]?.[0].passwordHash as string
+    const storedHash = create.mock.calls[0]?.[0]?.passwordHash
+    if (typeof storedHash !== 'string') throw new Error('Expected a stored password hash.')
     expect(storedHash).not.toBe('correct-horse-battery')
     expect(await compare('correct-horse-battery', storedHash)).toBe(true)
   })
@@ -75,6 +76,12 @@ describe('authentication API', () => {
       .set('Origin', origin)
       .send({ fullName: 'J', email: 'not-an-email', password: 'short' })
     expect(invalid.status).toBe(400)
+
+    const overlongPassword = await request(app)
+      .post('/api/auth/login')
+      .set('Origin', origin)
+      .send({ email: 'jordan@example.com', password: 'a'.repeat(73) })
+    expect(overlongPassword.status).toBe(400)
   })
 
   it('logs in only for a matching password and uses a generic credential error', async () => {

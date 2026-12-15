@@ -14,6 +14,18 @@ describe('authentication form validation', () => {
       confirmPassword: 'a-different-password',
     })
 
+    it('rejects passwords that exceed bcrypt’s UTF-8 byte limit', () => {
+      const values = {
+        name: 'Jordan Davis',
+        email: 'jordan@example.com',
+        password: 'é'.repeat(37),
+        confirmPassword: 'é'.repeat(37),
+      }
+
+      expect(registerSchema.safeParse(values).success).toBe(false)
+      expect(loginSchema.safeParse({ email: values.email, password: values.password }).success).toBe(false)
+    })
+
     expect(result.success).toBe(false)
     if (!result.success) {
       expect(result.error.issues.some((issue) => issue.path.includes('confirmPassword'))).toBe(true)
