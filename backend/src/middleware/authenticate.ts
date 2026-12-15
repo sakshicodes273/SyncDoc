@@ -57,7 +57,7 @@ export const authenticate: RequestHandler = async (request, response, next) => {
   }
 
   try {
-    const user = await User.findById(payload.sub).select('fullName email authVersion')
+    const user = await User.findById(payload.sub).select('fullName email +authVersion')
     if (!user || user.authVersion !== payload.av) {
       response.status(401).json({ error: { message: 'Authentication required.' } })
       return
