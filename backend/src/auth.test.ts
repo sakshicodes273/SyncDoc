@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { app } from './app.js'
 import { env } from './config/env.js'
 import { sessionCookieName } from './middleware/authenticate.js'
+import { roleHasWorkspacePermission } from './middleware/require-workspace-permission.js'
 import { User } from './models/User.js'
 import { Workspace } from './models/Workspace.js'
 
@@ -29,12 +30,6 @@ function mockSessionUser(overrides: Record<string, unknown> = {}) {
 
 function sessionCookie(authVersion = 0, expiresIn = '15m'): string {
   return `${sessionCookieName}=${jwt.sign({ av: authVersion }, env.JWT_SECRET, { subject: userId, expiresIn })}`
-}
-
-async function authenticateAgent() {
-  const user = mockSessionUser()
-  vi.spyOn(User, 'findById').mockReturnValue(mockQueryResult(user) as never)
-  return request.agent(app).set('Cookie', sessionCookie())
 }
 
 beforeEach(() => {
@@ -209,7 +204,7 @@ describe('workspace API authorization', () => {
     expect(crossWorkspace.status).toBe(404)
   })
 
-  it('prevents a viewer from creating invitations but permits an owner', async () => {
+  it('prevents viewers from inviting and lets owners create pending invitations', async () => {
     const user = mockSessionUser()
     vi.spyOn(User, 'findById').mockReturnValue(mockQueryResult(user) as never)
     const workspace = {
@@ -229,5 +224,59 @@ describe('workspace API authorization', () => {
       .set('Cookie', sessionCookie())
       .send({ email: 'new@example.com', role: 'EDITOR' })
     expect(denied.status).toBe(403)
+
+    workspace.members[0]!.role = 'OWNER'
+    vi.spyOn(User, 'findOne').mockReturnValue(mockQueryResult(null) as never)
+    const invited = await request(app)
+      .post(`/api/workspaces/${workspaceId}/invitations`)
+      .set('Origin', origin)
+      .set('Cookie', sessionCookie())
+      .send({ email: 'new@example.com', role: 'EDITOR' })
+    expect(invited.status).toBe(201)
+    expect(invited.body.invitation).toMatchObject({ email: 'new@example.com', role: 'EDITOR', status: 'pending' })
+    expect(workspace.save).toHaveBeenCalled()
+  })
+
+  it('allows owners to update and remove non-owner members', async () => {
+    const user = mockSessionUser()
+    vi.spyOn(User, 'findById').mockReturnValue(mockQueryResult(user) as never)
+    const memberId = '507f1f77bcf86cd799439013'
+    const workspace = {
+      id: workspaceId,
+      workspaceName: 'Product',
+      description: '',
+      ownerId: new Types.ObjectId(userId),
+      members: [
+        { userId: new Types.ObjectId(userId), role: 'OWNER', joinedAt: new Date() },
+        { userId: new Types.ObjectId(memberId), role: 'EDITOR', joinedAt: new Date() },
+      ],
+      invitations: [],
+      save: vi.fn().mockResolvedValue(undefined),
+    }
+    vi.spyOn(Workspace, 'findOne').mockResolvedValue(workspace as never)
+
+    const updated = await request(app)
+      .patch(`/api/workspaces/${workspaceId}/members/${memberId}`)
+      .set('Origin', origin)
+      .set('Cookie', sessionCookie())
+      .send({ role: 'VIEWER' })
+    expect(updated.status).toBe(200)
+    expect(updated.body.member.role).toBe('VIEWER')
+
+    const removed = await request(app)
+      .delete(`/api/workspaces/${workspaceId}/members/${memberId}`)
+      .set('Origin', origin)
+      .set('Cookie', sessionCookie())
+    expect(removed.status).toBe(204)
+    expect(workspace.members).toHaveLength(1)
+  })
+
+  it('enforces the OWNER, ADMIN, EDITOR, and VIEWER permission matrix', () => {
+    expect(roleHasWorkspacePermission('OWNER', 'members:manage')).toBe(true)
+    expect(roleHasWorkspacePermission('ADMIN', 'workspace:manage')).toBe(true)
+    expect(roleHasWorkspacePermission('EDITOR', 'documents:write')).toBe(true)
+    expect(roleHasWorkspacePermission('VIEWER', 'documents:read')).toBe(true)
+    expect(roleHasWorkspacePermission('VIEWER', 'documents:write')).toBe(false)
+    expect(roleHasWorkspacePermission('EDITOR', 'members:manage')).toBe(false)
   })
 })
