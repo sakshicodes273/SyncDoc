@@ -1,0 +1,48 @@
+import { Schema, model, Types } from 'mongoose'
+
+export const workspaceRoles = ['OWNER', 'ADMIN', 'EDITOR', 'VIEWER'] as const
+export type WorkspaceRole = typeof workspaceRoles[number]
+
+const memberSchema = new Schema({
+  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  role: { type: String, enum: workspaceRoles, required: true },
+  joinedAt: { type: Date, required: true, default: Date.now },
+}, { _id: false })
+
+const invitationSchema = new Schema({
+  email: { type: String, required: true, lowercase: true, trim: true },
+  role: { type: String, enum: ['ADMIN', 'EDITOR', 'VIEWER'], required: true },
+  invitedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  createdAt: { type: Date, required: true, default: Date.now },
+}, { _id: false })
+
+const workspaceSchema = new Schema({
+  workspaceName: { type: String, required: true, trim: true, maxlength: 80 },
+  description: { type: String, trim: true, maxlength: 500, default: '' },
+  ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  members: { type: [memberSchema], required: true, default: [] },
+  invitations: { type: [invitationSchema], required: true, default: [] },
+}, { timestamps: true })
+
+workspaceSchema.index({ 'members.userId': 1, updatedAt: -1 })
+
+export interface WorkspaceMemberRecord {
+  userId: Types.ObjectId
+  role: WorkspaceRole
+  joinedAt: Date
+}
+
+export interface WorkspaceRecord {
+  workspaceName: string
+  description: string
+  ownerId: Types.ObjectId
+  members: WorkspaceMemberRecord[]
+  invitations: Array<{
+    email: string
+    role: Exclude<WorkspaceRole, 'OWNER'>
+    invitedBy: Types.ObjectId
+    createdAt: Date
+  }>
+}
+
+export const Workspace = model<WorkspaceRecord>('Workspace', workspaceSchema)
