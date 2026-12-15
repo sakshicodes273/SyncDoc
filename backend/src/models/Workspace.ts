@@ -37,6 +37,8 @@ export interface WorkspaceRecord {
   description: string
   ownerId: Types.ObjectId
   members: WorkspaceMemberRecord[]
+  createdAt: Date
+  updatedAt: Date
   invitations: Array<{
     email: string
     role: Exclude<WorkspaceRole, 'OWNER'>

@@ -14,7 +14,8 @@ const permissions: Record<WorkspaceRole, WorkspacePermission[]> = {
 export function requireWorkspacePermission(permission: WorkspacePermission): RequestHandler {
   return async (request, response, next) => {
     const userId = request.authUser?.id
-    const workspaceId = request.params.workspaceId
+    const rawWorkspaceId = request.params.workspaceId
+    const workspaceId = typeof rawWorkspaceId === 'string' ? rawWorkspaceId : undefined
     if (!userId || !workspaceId || !Types.ObjectId.isValid(workspaceId)) {
       response.status(404).json({ error: { message: 'Workspace not found.' } })
       return
