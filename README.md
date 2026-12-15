@@ -7,11 +7,12 @@ teams create and edit structured documents together, compare document revisions,
 surface semantic conflicts, resolve them transparently, and maintain an auditable
 history.
 
-> **Day 1 status:** The frontend preview, client-side authentication form validation,
-> Express API foundation, optional MongoDB connection, and architecture notes are
-> in place. Sign-in, registration, password reset, real document data, real-time
-> collaboration, and AST conflict resolution are **not implemented**. Dashboard
-> content is labeled sample data.
+> **Day 2 status:** Registration, login, signed JWT sessions, logout invalidation,
+> workspace creation/listing/switching, membership authorization, role management,
+> and pending invitations are connected to MongoDB APIs. Dashboard document and
+> activity cards remain explicitly labeled sample content. Password recovery,
+> invitation delivery/acceptance, document persistence, real-time collaboration,
+> and AST conflict resolution are **not implemented**.
 
 ## Problem and objectives
 
@@ -36,9 +37,9 @@ already exist.
 
 The `frontend/` and `backend/` packages are separate npm workspaces. Vite proxies
 `/api` to the local Express service. The API validates environment configuration,
-sets secure HTTP headers, exposes `/api/health`, and connects to MongoDB only when a
-connection string is configured. No authentication or document routes imply working
-features yet.
+sets secure HTTP headers, exposes `/api/health`, and connects to MongoDB when a
+connection string is configured. Authentication and workspace routes require a live
+MongoDB connection; health checks remain available without one.
 
 The future AST design and limitations are documented in
 [docs/ast-conflict-resolution.md](docs/ast-conflict-resolution.md). The initial
@@ -53,16 +54,18 @@ SyncDoc/
       components/common/       # Shared form controls
       components/layout/       # Workspace navigation and shell
       components/ui/           # Reusable design-system primitives
-      pages/auth/              # Login, registration, password-reset UI and validation
-      pages/dashboard/         # Sample workspace preview
+      lib/api.ts               # Typed credential and workspace API services
+      pages/auth/              # Connected login/registration; recovery is not available
+      pages/dashboard/         # Account-aware shell and labeled sample document preview
       App.tsx
       main.tsx
       index.css
   backend/
     src/
       config/                  # Environment and MongoDB connection
-      middleware/              # Request validation and centralized errors
-      routes/                  # Health endpoint
+      middleware/              # Validation, session, CSRF/origin, and role checks
+      models/                  # User and Workspace Mongoose models
+      routes/                  # Health, authentication, and workspace APIs
       app.ts
       server.ts
   docs/
@@ -87,9 +90,16 @@ npm install
 Copy-Item .env.example .env
 ```
 
-Set `MONGODB_URI` in `.env` only if a MongoDB instance is available. The API can
-start without it and reports `database: "not_configured"` rather than pretending
-to persist data. Never commit `.env` or credentials.
+Set a unique `JWT_SECRET` (at least 32 characters) and `MONGODB_URI` in `.env`.
+Generate a secret with:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+The API can start without MongoDB and reports `database: "not_configured"` for
+health checks, but account and workspace operations return `503` until MongoDB is
+available. Never commit `.env` or credentials.
 
 ## Development
 
@@ -103,6 +113,40 @@ npm run dev:backend
 The frontend is served at `http://localhost:5173`; the API listens on
 `http://localhost:4000`. Check `GET http://localhost:4000/api/health`.
 
+## Day 2 API
+
+All request bodies are Zod-validated. Authenticated browser requests use the
+HttpOnly `syncdoc_session` cookie; the JWT is never returned to JavaScript or stored
+in browser storage. State-changing `/api` requests must include the configured
+`CORS_ORIGIN`.
+
+| Method and path | Behavior |
+| --- | --- |
+| `POST /api/auth/register` | Create account, hash password with bcrypt, and sign in |
+| `POST /api/auth/login` | Verify credentials and issue a signed session cookie |
+| `GET /api/auth/me` | Return the authenticated user's safe profile |
+| `POST /api/auth/logout` | Clear the cookie and increment the user's auth version |
+| `POST /api/workspaces` | Create a workspace; creator receives OWNER |
+| `GET /api/workspaces` | List only workspaces where caller is a member |
+| `GET /api/workspaces/:workspaceId` | Read workspace details as a member |
+| `PATCH /api/workspaces/:workspaceId` | Update settings as OWNER or ADMIN |
+| `POST /api/workspaces/:workspaceId/invitations` | Persist a pending invitation as OWNER or ADMIN |
+| `PATCH /api/workspaces/:workspaceId/members/:memberId` | Change a permitted member's role |
+| `DELETE /api/workspaces/:workspaceId/members/:memberId` | Remove a permitted member |
+
+OWNER and ADMIN can manage workspace settings and members (admins cannot manage
+owners or other admins). EDITOR can read and write document permissions; VIEWER can
+read only. No document API exists yet. Workspace detail/list responses omit pending
+invitation records. Invitations are stored as pending only: no email is sent and no
+acceptance flow exists. Password reset is also not implemented.
+
+Sessions expire after 15 minutes by default (configurable up to 24 hours). Logout
+increments `authVersion`, invalidating previously issued sessions for that account.
+Login is rate-limited to five attempts per 15 minutes; registration is capped at ten.
+Cookies are HttpOnly, SameSite=Strict, scoped to `/api`, and Secure in production.
+The API strictly checks the configured origin on state-changing methods as an
+additional CSRF safeguard.
+
 ## Build, tests, and lint
 
 ```powershell
@@ -115,21 +159,25 @@ npm run lint
 
 ## Implemented and planned modules
 
-**Implemented:** responsive workspace shell, overview preview, placeholder states
-for planned navigation, login/registration/forgot-password screens with client-side
-validation and an explicit not-connected message, environment validation, optional
-MongoDB startup connection, centralized API errors, and health check.
+**Implemented:** responsive workspace shell and sample overview, connected
+registration/login/session/logout, User and Workspace persistence models, workspace
+creation/listing/switching, membership-checked details/settings/member operations,
+role authorization, pending invitations, login/registration rate limiting, strict
+origin validation, environment validation, optional MongoDB startup connection,
+centralized API errors, and health check.
 
-**Planned:** real identity/session lifecycle, authorization, workspace membership,
-document CRUD and versions, comments/invitations, Tiptap editor, Socket.IO
-collaboration, Redis adapter, notifications, and semantic AST conflict resolution.
-See the [data model plan](docs/database-model-plan.md) and
+**Planned:** password recovery, invitation delivery and acceptance, document CRUD
+and versions, comments, Tiptap editor, Socket.IO collaboration, Redis adapter,
+notifications, and semantic AST conflict resolution. See the [data model plan](docs/database-model-plan.md) and
 [AST architecture plan](docs/ast-conflict-resolution.md).
 
 ## Security and data handling
 
-No credentials are included in source. Authentication screens do not transmit or
-store entered credentials. MongoDB is optional until configured. Before persistence
-or collaboration is enabled, implement server-side authorization, password hashing,
-session/CSRF policy, input and document-schema validation, audit/version policies,
-and tenant-isolation tests.
+No real credentials or JWT secrets are included in source. Password hashes are
+excluded from default User queries and are never returned by APIs. MongoDB is
+optional for health checks but required for account/workspace persistence. Auth
+tests stub model persistence; exercising production persistence requires a locally
+configured MongoDB instance. Document-level authorization, CSRF token lifecycle
+beyond strict SameSite and Origin checks, account recovery, invitation acceptance,
+audit/version policies, and tenant-isolation tests for future document APIs remain
+future work.

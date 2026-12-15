@@ -1,16 +1,17 @@
 # Initial data model plan
 
-This is a design note, not a claim that the models or persistence flows exist. Day 1
-connects Mongoose when `MONGODB_URI` is supplied; it deliberately creates no
-application collections before authentication and workspace ownership are defined.
+This plan describes the current foundation and follow-on data work. The User and
+Workspace schemas and authentication/workspace persistence flows are implemented;
+documents and collaboration are not.
 
 ## Planned collections
 
 | Entity | Ownership and key fields | Notes |
 | --- | --- | --- |
-| **User** | `email` (normalized, unique), display name, password hash, verification state, timestamps | Store only a one-way password hash; never persist plaintext credentials. Add account recovery and session policy before enabling sign-in. |
-| **Workspace** | name, owner user ID, plan/status, timestamps | Workspace is the tenant boundary for documents and collaboration. |
-| **WorkspaceMember** | workspace ID, user ID, role, invitation/status, timestamps | Unique `(workspaceId, userId)`; define role permissions and invitation lifecycle before collaboration features. |
+| **User** | `email` (normalized, unique), full name, password hash, auth version, timestamps | Implemented. Password hashes are bcrypt and excluded from default queries; auth version supports logout invalidation. |
+| **Workspace** | name, description, owner user ID, embedded members/invitations, timestamps | Implemented. Workspace is the tenant boundary; membership and permissions are checked server-side. |
+| **WorkspaceMember** | embedded user ID, role, joined timestamp | Implemented inside Workspace with OWNER, ADMIN, EDITOR, and VIEWER roles. A separate collection may be warranted if membership grows significantly. |
+| **WorkspaceInvitation** | embedded email, role, inviter ID, creation timestamp | Pending invitations persist; delivery and acceptance lifecycle are not implemented. |
 | **Document** | workspace ID, creator ID, title, structured content, schema version, revision, timestamps, archive state | Store validated ProseMirror-compatible JSON, not only rendered HTML. Index workspace and update time for listing. |
 
 ## Document versioning direction
@@ -21,6 +22,7 @@ likely fit for snapshots, author, parent/base revision, and merge metadata; rete
 granularity, and restore semantics remain open product decisions. Avoid unbounded
 embedded version arrays in the document record.
 
-Before creating schemas, specify authorization boundaries, deletion/retention rules,
-revision concurrency behavior, and index requirements. Workspace-scoped reads and
-writes must be enforced server-side, not inferred from client UI state.
+Workspace membership has a compound lookup index on member ID and updated time.
+Before adding document schemas, specify deletion/retention rules, revision
+concurrency behavior, audit requirements, and indexes. Workspace-scoped document
+reads and writes must be enforced server-side, not inferred from client UI state.
