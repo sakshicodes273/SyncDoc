@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 const emailField = z.string().trim().email('Enter a valid email address.')
-const passwordField = z.string().min(8, 'Use at least 8 characters.')
+const passwordField = z.string().min(8, 'Use at least 8 characters.').max(128, 'Use 128 characters or fewer.')
 
 export const loginSchema = z.object({
   email: emailField,

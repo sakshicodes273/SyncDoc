@@ -1,8 +1,10 @@
 import { ArrowLeft, ArrowRight, Check, FileText, LockKeyhole, ShieldCheck } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AuthField } from '../../components/common/AuthField'
 import { Button } from '../../components/ui/button'
+import { ApiError, authApi, authQueryKey } from '../../lib/api'
 import { forgotPasswordSchema, loginSchema, registerSchema, type AuthFieldName, type AuthFormValues } from './authSchemas'
 
 type AuthMode = 'login' | 'register' | 'forgot'
@@ -36,6 +38,8 @@ const fieldNames: Record<string, AuthFieldName> = {
 }
 
 export function AuthPage({ mode }: { mode: AuthMode }) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const copy = modes[mode]
   const schema = mode === 'login' ? loginSchema : mode === 'register' ? registerSchema : forgotPasswordSchema
   const {
@@ -67,10 +71,30 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
       return
     }
 
-    setError('root.server', {
-      type: 'unavailable',
-      message: 'Authentication is not connected yet. No account or password-reset request was sent.',
-    })
+    if (mode === 'forgot') {
+      setError('root.server', {
+        type: 'unavailable',
+        message: 'Password recovery is not available yet. No reset request was sent.',
+      })
+      return
+    }
+
+    try {
+      const session = mode === 'register'
+        ? await authApi.register({
+          fullName: values.name,
+          email: values.email,
+          password: values.password,
+        })
+        : await authApi.login({ email: values.email, password: values.password })
+      queryClient.setQueryData(authQueryKey, session)
+      navigate('/dashboard', { replace: true })
+    } catch (error) {
+      setError('root.server', {
+        type: 'server',
+        message: error instanceof ApiError ? error.message : 'Unable to reach SyncDoc. Please try again.',
+      })
+    }
   })
 
   return (
@@ -166,9 +190,9 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               <Link to="/login" className="back-link"><ArrowLeft size={15} /> Back to sign in</Link>
             )}
           </div>
-          <p className="auth-legal">Preview only · No information is sent to a server.</p>
+          <p className="auth-legal">Your session is protected with a secure, HttpOnly cookie.</p>
         </section>
-        <div className="auth-disclaimer">Day 1 preview · Account services are not connected</div>
+        <div className="auth-disclaimer">Password recovery is not available yet</div>
       </main>
     </div>
   )
