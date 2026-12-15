@@ -12,6 +12,8 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useOutletContext } from 'react-router-dom'
+import type { DashboardOutletContext } from '../../components/layout/DashboardLayout'
 
 const sampleDocuments = [
   { title: 'Product roadmap — 2026', folder: 'Product', edited: 'Today, 10:42 AM', initials: 'JD', color: 'blue', collaborators: 4 },
@@ -20,23 +22,32 @@ const sampleDocuments = [
 ]
 
 export function DashboardPage() {
+  const { user, currentWorkspace } = useOutletContext<DashboardOutletContext>()
+
   return (
     <div className="dashboard-page">
       <div className="preview-banner">
         <span className="preview-banner-dot" />
-        <span><strong>Preview workspace</strong> · All documents and activity below are sample content, not real user data.</span>
+        <span><strong>Sample dashboard</strong> · Document counts, activity, and folders below are illustrative and are not stored data.</span>
       </div>
 
       <section className="welcome-row">
         <div>
-          <p className="welcome-eyebrow">MONDAY, DECEMBER 14, 2026</p>
-          <h1>Good morning, Jordan <span aria-hidden="true">✦</span></h1>
-          <p className="welcome-subtitle">A little structure goes a long way. Here’s your workspace at a glance.</p>
+          <p className="welcome-eyebrow">{currentWorkspace ? 'CURRENT WORKSPACE' : 'WORKSPACE SETUP'}</p>
+          <h1>Welcome, {user.fullName.split(/\s+/)[0]} <span aria-hidden="true">✦</span></h1>
+          <p className="welcome-subtitle">{currentWorkspace?.workspaceName ?? 'Create or select a workspace to get started.'}</p>
         </div>
         <Link className="button button-primary create-button" to="/workspace/new-document">
           <Plus size={18} /> New document
         </Link>
       </section>
+
+      {!currentWorkspace && (
+        <div className="workspace-empty-notice" role="status">
+          <strong>No workspace selected</strong>
+          <span>Use the workspace switcher in the sidebar to create or choose a workspace.</span>
+        </div>
+      )}
 
       <section className="metrics-grid" aria-label="Workspace summary">
         <MetricCard title="Total documents" value="12" detail="Across 4 folders" icon={<FileText />} trend="Sample preview" trendUp />

@@ -5,20 +5,24 @@ import {
   Clock3,
   FilePlus2,
   Files,
+  FileText,
   FolderClosed,
   LayoutDashboard,
+  LogOut,
   MessageSquareText,
+  Search,
   Settings2,
+  Sparkles,
   Star,
   Trash2,
   Users,
   UserRound,
-  FileText,
-  Search,
-  Sparkles,
+  X,
 } from 'lucide-react'
-import { useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState, type FormEvent } from 'react'
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { ApiError, authApi, authQueryKey, type AuthUser, type Workspace, workspacesQueryKey, workspaceApi } from '../../lib/api'
 
 const sections = [
   {
@@ -61,13 +65,95 @@ const sections = [
   },
 ]
 
+export interface DashboardOutletContext {
+  user: AuthUser
+  currentWorkspace?: Workspace
+}
+
+function initials(name: string): string {
+  return name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase()
+}
+
 export function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false)
+  const [workspaceDialogOpen, setWorkspaceDialogOpen] = useState(false)
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>()
+  const [workspaceName, setWorkspaceName] = useState('')
+  const [workspaceDescription, setWorkspaceDescription] = useState('')
+  const [formError, setFormError] = useState('')
+  const [logoutError, setLogoutError] = useState('')
   const location = useLocation()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const authQuery = useQuery({
+    queryKey: authQueryKey,
+    queryFn: authApi.me,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  })
+
+  const workspacesQuery = useQuery({
+    queryKey: workspacesQueryKey,
+    queryFn: workspaceApi.list,
+    enabled: Boolean(authQuery.data?.user),
+  })
+
+  const createWorkspace = useMutation({
+    mutationFn: workspaceApi.create,
+    onSuccess: async ({ workspace }) => {
+      await queryClient.invalidateQueries({ queryKey: workspacesQueryKey })
+      setSelectedWorkspaceId(workspace.id)
+      setWorkspaceDialogOpen(false)
+      setWorkspaceMenuOpen(false)
+      setWorkspaceName('')
+      setWorkspaceDescription('')
+    },
+  })
+
   const currentLabel = sections
     .flatMap((section) => section.items)
     .find((item) => item.path === location.pathname)?.label
+
+  if (authQuery.isPending) {
+    return <div className="auth-loading" role="status">Loading your SyncDoc session…</div>
+  }
+  if (authQuery.isError) {
+    if (authQuery.error instanceof ApiError && authQuery.error.status === 401) {
+      return <Navigate to="/login" replace state={{ from: location.pathname }} />
+    }
+    return (
+      <div className="auth-loading" role="alert">
+        <p>Unable to verify your session. {authQuery.error.message}</p>
+        <button className="button button-secondary" type="button" onClick={() => void authQuery.refetch()}>Try again</button>
+      </div>
+    )
+  }
+
+  const user = authQuery.data.user
+  const workspaces = workspacesQuery.data?.workspaces ?? []
+  const currentWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId) ?? workspaces[0]
+
+  async function handleCreateWorkspace(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setFormError('')
+    try {
+      await createWorkspace.mutateAsync({ workspaceName, description: workspaceDescription })
+    } catch (error) {
+      setFormError(error instanceof ApiError ? error.message : 'Unable to create the workspace. Please try again.')
+    }
+  }
+
+  async function handleLogout() {
+    setLogoutError('')
+    try {
+      await authApi.logout()
+      queryClient.clear()
+      navigate('/login', { replace: true })
+    } catch (error) {
+      setLogoutError(error instanceof ApiError ? error.message : 'Unable to sign out. Please try again.')
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -79,19 +165,47 @@ export function DashboardLayout() {
         />
       )}
       <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
-        <NavLink className="brand" to="/dashboard" aria-label="SyncDoc home">
+        <Link className="brand" to="/dashboard" aria-label="SyncDoc home">
           <span className="brand-mark"><FileText size={19} strokeWidth={2.2} /></span>
           <span>sync<span className="brand-accent">doc</span></span>
-        </NavLink>
+        </Link>
 
-        <button className="workspace-switcher" type="button" onClick={() => navigate('/workspace/team')}>
-          <span className="workspace-avatar">S</span>
-          <span className="workspace-copy">
-            <strong>Studio workspace</strong>
-            <small>Free plan · Preview</small>
-          </span>
-          <ChevronDown className="workspace-chevron" size={16} />
-        </button>
+        <div className="workspace-picker">
+          <button className="workspace-switcher" type="button" onClick={() => setWorkspaceMenuOpen((open) => !open)} aria-expanded={workspaceMenuOpen}>
+            <span className="workspace-avatar">{currentWorkspace?.workspaceName[0]?.toUpperCase() ?? '+'}</span>
+            <span className="workspace-copy">
+              <strong>{currentWorkspace?.workspaceName ?? 'No workspace yet'}</strong>
+              <small>{currentWorkspace ? 'Workspace' : 'Create your first workspace'}</small>
+            </span>
+            <ChevronDown className="workspace-chevron" size={16} />
+          </button>
+          {workspaceMenuOpen && (
+            <div className="workspace-menu">
+              {workspaces.map((workspace) => (
+                <button
+                  type="button"
+                  className={`workspace-menu-item${workspace.id === currentWorkspace?.id ? ' workspace-menu-item-active' : ''}`}
+                  key={workspace.id}
+                  onClick={() => {
+                    setSelectedWorkspaceId(workspace.id)
+                    setWorkspaceMenuOpen(false)
+                  }}
+                >
+                  <span className="workspace-avatar">{workspace.workspaceName[0]?.toUpperCase()}</span>
+                  <span>{workspace.workspaceName}</span>
+                </button>
+              ))}
+              <button className="workspace-create-link" type="button" onClick={() => {
+                setWorkspaceDialogOpen(true)
+                setWorkspaceMenuOpen(false)
+              }}>
+                <FilePlus2 size={15} /> Create workspace
+              </button>
+            </div>
+          )}
+        </div>
+
+        {workspacesQuery.isError && <p className="sidebar-error" role="alert">Could not load workspaces.</p>}
 
         <nav className="sidebar-nav" aria-label="Workspace navigation">
           {sections.map((section) => (
@@ -120,10 +234,13 @@ export function DashboardLayout() {
             <strong>Built for thoughtful collaboration</strong>
             <p>Structured editing and version-aware teamwork are on the roadmap.</p>
           </div>
-          <button className="sidebar-profile" type="button" onClick={() => navigate('/workspace/profile')}>
-            <span className="profile-avatar">JD</span>
-            <span className="profile-copy"><strong>Jordan Davis</strong><small>Preview account</small></span>
-            <ChevronDown size={16} />
+          {logoutError && <p className="sidebar-error" role="alert">{logoutError}</p>}
+          <div className="sidebar-profile">
+            <span className="profile-avatar">{initials(user.fullName)}</span>
+            <span className="profile-copy"><strong>{user.fullName}</strong><small>{user.email}</small></span>
+          </div>
+          <button className="sign-out-button" type="button" onClick={() => void handleLogout()}>
+            <LogOut size={14} /> Sign out
           </button>
         </div>
       </aside>
@@ -134,7 +251,7 @@ export function DashboardLayout() {
             <span /><span /><span />
           </button>
           <div className="breadcrumbs">
-            <span>Studio workspace</span><span className="breadcrumb-divider">/</span>
+            <span>{currentWorkspace?.workspaceName ?? 'Your workspaces'}</span><span className="breadcrumb-divider">/</span>
             <span className="breadcrumb-current">{currentLabel ?? 'Workspace'}</span>
           </div>
           <div className="topbar-actions">
@@ -147,14 +264,40 @@ export function DashboardLayout() {
               <Bell size={18} />
               <span className="notification-dot" />
             </button>
-            <button className="topbar-user" type="button" onClick={() => navigate('/workspace/profile')} aria-label="Open profile settings">
-              <span className="profile-avatar profile-avatar-small">JD</span>
-              <ChevronDown size={15} />
-            </button>
+            <span className="topbar-user-avatar" title={user.fullName}>{initials(user.fullName)}</span>
           </div>
         </header>
-        <main className="page-content"><Outlet /></main>
+        <main className="page-content">
+          {workspacesQuery.isLoading
+            ? <div className="workspace-loading" role="status">Loading workspaces…</div>
+            : <Outlet context={{ user, currentWorkspace } satisfies DashboardOutletContext} />}
+        </main>
       </div>
+
+      {workspaceDialogOpen && (
+        <div className="workspace-dialog-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setWorkspaceDialogOpen(false)
+        }}>
+          <section className="workspace-dialog" role="dialog" aria-modal="true" aria-labelledby="workspace-dialog-title">
+            <div className="workspace-dialog-heading">
+              <div><span className="auth-eyebrow">GET ORGANIZED</span><h2 id="workspace-dialog-title">Create a workspace</h2></div>
+              <button className="icon-button" type="button" aria-label="Close dialog" onClick={() => setWorkspaceDialogOpen(false)}><X size={17} /></button>
+            </div>
+            <p>Workspaces keep your team’s future documents and members organized.</p>
+            <form onSubmit={(event) => void handleCreateWorkspace(event)}>
+              <label className="workspace-dialog-label" htmlFor="workspace-name">Workspace name</label>
+              <input id="workspace-name" className="workspace-dialog-input" value={workspaceName} maxLength={80} required onChange={(event) => setWorkspaceName(event.target.value)} placeholder="e.g. Product team" />
+              <label className="workspace-dialog-label" htmlFor="workspace-description">Description <span>Optional</span></label>
+              <textarea id="workspace-description" className="workspace-dialog-input workspace-dialog-textarea" value={workspaceDescription} maxLength={500} onChange={(event) => setWorkspaceDescription(event.target.value)} placeholder="What is this workspace for?" />
+              {formError && <p className="workspace-dialog-error" role="alert">{formError}</p>}
+              <div className="workspace-dialog-actions">
+                <button className="button button-secondary" type="button" onClick={() => setWorkspaceDialogOpen(false)}>Cancel</button>
+                <button className="button button-primary" type="submit" disabled={createWorkspace.isPending}>{createWorkspace.isPending ? 'Creating…' : 'Create workspace'}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   )
 }
