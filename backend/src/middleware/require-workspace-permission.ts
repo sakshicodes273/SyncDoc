@@ -11,6 +11,10 @@ const permissions: Record<WorkspaceRole, WorkspacePermission[]> = {
   VIEWER: ['workspace:read', 'documents:read'],
 }
 
+export function roleHasWorkspacePermission(role: WorkspaceRole, permission: WorkspacePermission): boolean {
+  return permissions[role].includes(permission)
+}
+
 export function requireWorkspacePermission(permission: WorkspacePermission): RequestHandler {
   return async (request, response, next) => {
     const userId = request.authUser?.id
@@ -32,7 +36,7 @@ export function requireWorkspacePermission(permission: WorkspacePermission): Req
       }
 
       const member = workspace.members.find((entry) => entry.userId.toString() === userId)
-      if (!member || !permissions[member.role as WorkspaceRole].includes(permission)) {
+      if (!member || !roleHasWorkspacePermission(member.role as WorkspaceRole, permission)) {
         response.status(403).json({ error: { message: 'You do not have permission to perform this action.' } })
         return
       }

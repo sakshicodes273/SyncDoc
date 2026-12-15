@@ -23,6 +23,10 @@ const invitationSchema = z.object({
   role: z.enum(['ADMIN', 'EDITOR', 'VIEWER']),
 })
 
+const memberRoleSchema = z.object({
+  role: z.enum(['ADMIN', 'EDITOR', 'VIEWER']),
+})
+
 function workspaceResponse(workspace: WorkspaceRecord & { id: string; createdAt: Date; updatedAt: Date }) {
   return {
     id: workspace.id,
@@ -119,6 +123,71 @@ workspacesRouter.post(
       response.status(201).json({
         invitation: { email: invitation.email, role: invitation.role, status: 'pending', createdAt: invitation.createdAt },
       })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+workspacesRouter.patch(
+  '/:workspaceId/members/:memberId',
+  requireWorkspacePermission('members:manage'),
+  validateBody(memberRoleSchema),
+  async (request, response, next) => {
+    try {
+      const workspace = response.locals.workspace as HydratedDocument<WorkspaceRecord>
+      const rawMemberId = request.params.memberId
+      const memberId = typeof rawMemberId === 'string' ? rawMemberId : undefined
+      const member = memberId
+        ? workspace.members.find((entry) => entry.userId.toString() === memberId)
+        : undefined
+      if (!member) {
+        response.status(404).json({ error: { message: 'Workspace member not found.' } })
+        return
+      }
+
+      const role = request.body.role as z.infer<typeof memberRoleSchema>['role']
+      const actorRole = response.locals.workspaceRole as string
+      if (member.role === 'OWNER' || (actorRole === 'ADMIN' && (member.role === 'ADMIN' || role === 'ADMIN'))) {
+        response.status(403).json({ error: { message: 'You do not have permission to change this member role.' } })
+        return
+      }
+
+      member.role = role
+      await workspace.save()
+      response.json({ member: { userId: member.userId.toString(), role: member.role, joinedAt: member.joinedAt } })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+workspacesRouter.delete(
+  '/:workspaceId/members/:memberId',
+  requireWorkspacePermission('members:manage'),
+  async (request, response, next) => {
+    try {
+      const workspace = response.locals.workspace as HydratedDocument<WorkspaceRecord>
+      const rawMemberId = request.params.memberId
+      const memberId = typeof rawMemberId === 'string' ? rawMemberId : undefined
+      const memberIndex = memberId
+        ? workspace.members.findIndex((entry) => entry.userId.toString() === memberId)
+        : -1
+      if (memberIndex === -1) {
+        response.status(404).json({ error: { message: 'Workspace member not found.' } })
+        return
+      }
+
+      const actorRole = response.locals.workspaceRole as string
+      const member = workspace.members[memberIndex]!
+      if (member.role === 'OWNER' || (actorRole === 'ADMIN' && member.role === 'ADMIN')) {
+        response.status(403).json({ error: { message: 'You do not have permission to remove this member.' } })
+        return
+      }
+
+      workspace.members.splice(memberIndex, 1)
+      await workspace.save()
+      response.status(204).end()
     } catch (error) {
       next(error)
     }

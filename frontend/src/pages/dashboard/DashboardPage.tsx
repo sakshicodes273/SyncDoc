@@ -11,8 +11,7 @@ import {
   Users,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import type { DashboardOutletContext } from '../../components/layout/DashboardLayout'
 
 const sampleDocuments = [
