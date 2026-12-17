@@ -60,19 +60,20 @@ function ToolbarButton({
 export function EditorToolbar({ editor, onError }: EditorToolbarProps) {
   const imageInputRef = useRef<HTMLInputElement>(null)
   if (!editor) return null
+  const activeEditor = editor
 
   function setLink() {
-    const currentHref = editor?.getAttributes('link').href as string | undefined
+    const currentHref = activeEditor.getAttributes('link').href as string | undefined
     const href = window.prompt('Enter a link URL', currentHref ?? '')
     if (href === null) return
     if (!href) {
-      editor?.chain().focus().unsetLink().run()
+      activeEditor.chain().focus().unsetLink().run()
       return
     }
     try {
       const url = new URL(href)
       if (!['http:', 'https:'].includes(url.protocol)) throw new Error()
-      editor?.chain().focus().extendMarkRange('link').setLink({ href: url.toString() }).run()
+      activeEditor.chain().focus().extendMarkRange('link').setLink({ href: url.toString() }).run()
     } catch {
       onError('Links must use http:// or https://.')
     }

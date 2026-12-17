@@ -43,6 +43,10 @@ function documentResponse(document: {
     createdAt: document.createdAt,
     updatedAt: document.updatedAt,
   }
+
+  function workspaceIdFrom(params: unknown): string {
+    return (params as { workspaceId: string }).workspaceId
+  }
 }
 
 export const documentsRouter = Router({ mergeParams: true })
@@ -55,7 +59,7 @@ documentsRouter.post(
   validateBody(createDocumentSchema),
   async (request, response, next) => {
     try {
-      const workspaceId = new Types.ObjectId(request.params.workspaceId)
+      const workspaceId = new Types.ObjectId(workspaceIdFrom(request.params))
       const updatedBy = new Types.ObjectId(request.authUser!.id)
       const content = request.body.content ?? emptyDocumentJson()
       const document = await Document.create({
@@ -87,7 +91,7 @@ documentsRouter.get(
   requireWorkspacePermission('documents:read'),
   async (request, response, next) => {
     try {
-      const documents = await Document.find({ workspaceId: request.params.workspaceId })
+      const documents = await Document.find({ workspaceId: workspaceIdFrom(request.params) })
         .sort({ updatedAt: -1 })
         .select('workspaceId title content schemaVersion revision updatedBy createdAt updatedAt')
       response.json({ documents: documents.map(documentResponse) })
@@ -104,7 +108,7 @@ documentsRouter.get(
     try {
       const document = await Document.findOne({
         _id: request.params.documentId,
-        workspaceId: request.params.workspaceId,
+        workspaceId: workspaceIdFrom(request.params),
       })
       if (!document) {
         response.status(404).json({ error: { message: 'Document not found.' } })
@@ -126,7 +130,7 @@ documentsRouter.patch(
       const { title, content, expectedRevision } = request.body as z.infer<typeof updateDocumentSchema>
       const current = await Document.findOne({
         _id: request.params.documentId,
-        workspaceId: request.params.workspaceId,
+        workspaceId: workspaceIdFrom(request.params),
       })
       if (!current) {
         response.status(404).json({ error: { message: 'Document not found.' } })

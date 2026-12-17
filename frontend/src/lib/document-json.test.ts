@@ -5,11 +5,12 @@ import {
   normalizeDocumentJson,
   serializeDocumentJson,
   validateDocumentJson,
+  type DocumentNode,
 } from './document-json'
 
 describe('document JSON utilities', () => {
   it('validates and round-trips structured content', () => {
-    const document = {
+    const document: DocumentNode = {
       type: 'doc',
       content: [{
         type: 'paragraph',
