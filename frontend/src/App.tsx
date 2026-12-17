@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { DashboardLayout } from './components/layout/DashboardLayout'
 import { AuthPage } from './pages/auth/AuthPage'
 import { DashboardPage } from './pages/dashboard/DashboardPage'
+import { DocumentEditorPage } from './pages/editor/DocumentEditorPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 
 const queryClient = new QueryClient({
@@ -25,6 +26,8 @@ export default function App() {
           <Route path="/forgot-password" element={<AuthPage mode="forgot" />} />
           <Route element={<DashboardLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/workspace/new-document" element={<DocumentEditorPage />} />
+            <Route path="/workspace/documents/:documentId" element={<DocumentEditorPage />} />
             <Route path="/workspace/:section" element={<PlaceholderPage />} />
             <Route path="*" element={<PlaceholderPage notFound />} />
           </Route>

@@ -1,0 +1,331 @@
+import CharacterCount from '@tiptap/extension-character-count'
+import Color from '@tiptap/extension-color'
+import Highlight from '@tiptap/extension-highlight'
+import Image from '@tiptap/extension-image'
+import Link from '@tiptap/extension-link'
+import Table from '@tiptap/extension-table'
+import TableCell from '@tiptap/extension-table-cell'
+import TableHeader from '@tiptap/extension-table-header'
+import TableRow from '@tiptap/extension-table-row'
+import TextAlign from '@tiptap/extension-text-align'
+import TextStyle from '@tiptap/extension-text-style'
+import Underline from '@tiptap/extension-underline'
+import { EditorContent, useEditor } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, ChevronDown, Download, MoreHorizontal, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link as RouterLink, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { EditorToolbar } from '../../components/editor/EditorToolbar'
+import { NodeIdentity } from '../../components/editor/NodeIdentity'
+import type { DashboardOutletContext } from '../../components/layout/DashboardLayout'
+import {
+  ApiError,
+  documentApi,
+  type DocumentRecord,
+} from '../../lib/api'
+import {
+  emptyDocumentJson,
+  normalizeDocumentJson,
+  serializeDocumentJson,
+  validateDocumentJson,
+  type DocumentNode,
+} from '../../lib/document-json'
+
+type SaveStatus = 'unsaved' | 'saving' | 'saved' | 'failed' | 'stale'
+
+function formatSavedTime(value?: string): string {
+  if (!value) return 'Not saved yet'
+  return `Saved ${new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(value))}`
+}
+
+export function DocumentEditorPage() {
+  const { documentId } = useParams<{ documentId?: string }>()
+  const { currentWorkspace } = useOutletContext<DashboardOutletContext>()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const workspaceId = currentWorkspace?.id
+  const [title, setTitle] = useState('Untitled document')
+  const [draft, setDraft] = useState<DocumentNode>(emptyDocumentJson())
+  const [dirty, setDirty] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('unsaved')
+  const [saveError, setSaveError] = useState('')
+  const [lastSaved, setLastSaved] = useState<string>()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [toolbarError, setToolbarError] = useState('')
+  const draftRef = useRef<DocumentNode>(emptyDocumentJson())
+  const titleRef = useRef('Untitled document')
+  const revisionRef = useRef(1)
+  const dirtyRef = useRef(false)
+  const savingRef = useRef(false)
+  const loadingRef = useRef(false)
+  const initializedRef = useRef(false)
+  const createStartedRef = useRef(false)
+
+  const extensions = useMemo(() => [
+    StarterKit,
+    Underline,
+    Link.configure({
+      openOnClick: false,
+      autolink: true,
+      HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' },
+    }),
+    TextStyle,
+    Color,
+    Highlight.configure({ multicolor: true }),
+    TextAlign.configure({ types: ['heading', 'paragraph'] }),
+    Table.configure({ resizable: true }),
+    TableRow,
+    TableHeader,
+    TableCell,
+    Image.configure({ allowBase64: true }),
+    CharacterCount,
+    NodeIdentity,
+  ], [])
+
+  const editor = useEditor({
+    immediatelyRender: false,
+    extensions,
+    content: emptyDocumentJson(),
+    shouldRerenderOnTransaction: true,
+    editorProps: {
+      attributes: {
+        class: 'document-editor',
+        'aria-label': 'Document editor',
+      },
+    },
+    onUpdate: ({ editor: updatedEditor }) => {
+      if (loadingRef.current) return
+      const result = validateDocumentJson(updatedEditor.getJSON())
+      if (!result.valid) return
+      const normalized = normalizeDocumentJson(result.document)
+      draftRef.current = normalized
+      setDraft(normalized)
+      dirtyRef.current = true
+      setDirty(true)
+      setSaveStatus('unsaved')
+    },
+  }, [extensions])
+
+  const documentQuery = useQuery({
+    queryKey: ['document', workspaceId, documentId],
+    queryFn: () => documentApi.get(workspaceId!, documentId!),
+    enabled: Boolean(workspaceId && documentId),
+  })
+
+  const createMutation = useMutation({
+    mutationFn: () => documentApi.create(workspaceId!, { title: 'Untitled document' }),
+  })
+
+  useEffect(() => {
+    if (!workspaceId || documentId || createStartedRef.current) return
+    createStartedRef.current = true
+    void createMutation.mutateAsync().then(({ document }) => {
+      navigate(`/workspace/documents/${document.id}`, { replace: true })
+    })
+  }, [createMutation, documentId, navigate, workspaceId])
+
+  useEffect(() => {
+    initializedRef.current = false
+    dirtyRef.current = false
+    setDirty(false)
+  }, [documentId])
+
+  useEffect(() => {
+    if (!editor || !documentQuery.data || initializedRef.current) return
+    const record = documentQuery.data.document
+    const normalized = normalizeDocumentJson(record.content)
+    loadingRef.current = true
+    editor.commands.setContent(normalized)
+    loadingRef.current = false
+    draftRef.current = normalized
+    setDraft(normalized)
+    titleRef.current = record.title
+    setTitle(record.title)
+    revisionRef.current = record.revision
+    setLastSaved(record.updatedAt)
+    setSaveStatus('saved')
+    initializedRef.current = true
+  }, [documentQuery.data, editor])
+
+  const saveDraft = useCallback(async () => {
+    if (!workspaceId || !documentId || savingRef.current || !dirtyRef.current) return
+    savingRef.current = true
+    setSaveStatus('saving')
+    setSaveError('')
+    const snapshot = draftRef.current
+    const snapshotTitle = titleRef.current
+    const expectedRevision = revisionRef.current
+
+    try {
+      const { document } = await documentApi.update(workspaceId, documentId, {
+        title: snapshotTitle,
+        content: snapshot,
+        expectedRevision,
+      })
+      revisionRef.current = document.revision
+      queryClient.setQueryData<{ document: DocumentRecord }>(
+        ['document', workspaceId, documentId],
+        { document },
+      )
+      const stillCurrent = JSON.stringify(draftRef.current) === JSON.stringify(snapshot)
+        && titleRef.current === snapshotTitle
+      if (stillCurrent) {
+        dirtyRef.current = false
+        setDirty(false)
+        setSaveStatus('saved')
+        setLastSaved(document.updatedAt)
+      } else {
+        setSaveStatus('unsaved')
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setSaveStatus('stale')
+        setSaveError('This document changed elsewhere. Reload before saving again.')
+      } else {
+        setSaveStatus('failed')
+        setSaveError(error instanceof ApiError ? error.message : 'The document could not be saved.')
+      }
+    } finally {
+      savingRef.current = false
+    }
+  }, [documentId, queryClient, workspaceId])
+
+  useEffect(() => {
+    if (!dirty || saveStatus === 'saving') return
+    const timer = window.setTimeout(() => void saveDraft(), 900)
+    return () => window.clearTimeout(timer)
+  }, [dirty, draft, saveDraft, saveStatus, title])
+
+  function handleTitleChange(value: string) {
+    titleRef.current = value
+    setTitle(value)
+    dirtyRef.current = true
+    setDirty(true)
+    setSaveStatus('unsaved')
+  }
+
+  function downloadJson() {
+    const blob = new Blob([serializeDocumentJson(draftRef.current)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = window.document.createElement('a')
+    anchor.href = url
+    anchor.download = `${titleRef.current || 'document'}.json`
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const text = editor?.getText() ?? ''
+  const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0
+  const characterCount = text.length
+  const statusLabel = saveStatus === 'saving'
+    ? 'Saving…'
+    : saveStatus === 'saved'
+      ? 'Saved'
+      : saveStatus === 'failed'
+        ? 'Save failed'
+        : saveStatus === 'stale'
+          ? 'Changed elsewhere'
+          : 'Unsaved changes'
+
+  if (!workspaceId) {
+    return <div className="editor-loading">Loading workspace…</div>
+  }
+
+  if (documentId && documentQuery.isPending) {
+    return <div className="editor-loading">Loading document…</div>
+  }
+
+  if (documentId && documentQuery.isError) {
+    return (
+      <div className="editor-error" role="alert">
+        <p>{documentQuery.error.message}</p>
+        <button type="button" className="button button-secondary" onClick={() => void documentQuery.refetch()}>
+          Try again
+        </button>
+      </div>
+    )
+  }
+
+  if (!documentId && createMutation.isError) {
+    return (
+      <div className="editor-error" role="alert">
+        <p>{createMutation.error.message}</p>
+        <button type="button" className="button button-secondary" onClick={() => {
+          createStartedRef.current = false
+          void createMutation.mutateAsync().then(({ document }) => {
+            navigate(`/workspace/documents/${document.id}`, { replace: true })
+          })
+        }}>
+          Try again
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="editor-page">
+      <header className="editor-topbar">
+        <RouterLink className="editor-back" to="/dashboard" aria-label="Back to workspace">
+          <ArrowLeft />
+          <span>Workspace</span>
+        </RouterLink>
+        <input
+          className="editor-title"
+          value={title}
+          maxLength={200}
+          aria-label="Document title"
+          onChange={(event) => handleTitleChange(event.target.value)}
+        />
+        <div className={`save-state save-state-${saveStatus}`} role="status">
+          <span className="save-state-dot" />
+          <span>{statusLabel}</span>
+          <small>{formatSavedTime(lastSaved)}</small>
+        </div>
+        <div className="editor-more">
+          <button type="button" className="editor-more-button" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>
+            <MoreHorizontal />
+            <ChevronDown />
+          </button>
+          {moreOpen && (
+            <div className="editor-more-menu">
+              <button type="button" onClick={downloadJson}><Download /> Download JSON</button>
+              {saveStatus === 'stale' && (
+                <button type="button" onClick={() => window.location.reload()}><RefreshCw /> Reload document</button>
+              )}
+            </div>
+          )}
+        </div>
+      </header>
+
+      <EditorToolbar editor={editor} onError={setToolbarError} />
+      {toolbarError && (
+        <div className="editor-toolbar-error" role="alert">
+          {toolbarError}
+          <button type="button" onClick={() => setToolbarError('')}>Dismiss</button>
+        </div>
+      )}
+      {saveStatus === 'failed' && (
+        <div className="editor-save-error" role="alert">
+          <span>{saveError}</span>
+          <button type="button" onClick={() => void saveDraft()}>Retry save</button>
+        </div>
+      )}
+
+      <main className="editor-canvas">
+        <div className="editor-page-sheet">
+          <EditorContent editor={editor} />
+        </div>
+      </main>
+
+      <footer className="editor-footer">
+        <span>{wordCount} words</span>
+        <span>{characterCount} characters</span>
+        <span>Revision {revisionRef.current}</span>
+      </footer>
+    </div>
+  )
+}

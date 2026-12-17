@@ -16,13 +16,27 @@ export interface Workspace {
   updatedAt: string
 }
 
+export interface DocumentRecord {
+  id: string
+  workspaceId: string
+  title: string
+  content: Record<string, unknown>
+  schemaVersion: number
+  revision: number
+  updatedBy: string
+  createdAt: string
+  updatedAt: string
+}
+
 export class ApiError extends Error {
   readonly status: number
+  readonly currentRevision?: number
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, currentRevision?: number) {
     super(message)
     this.status = status
     this.name = 'ApiError'
+    this.currentRevision = currentRevision
   }
 }
 
@@ -51,7 +65,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       && 'message' in result.error && typeof result.error.message === 'string'
       ? result.error.message
       : 'The request could not be completed.'
-    throw new ApiError(message, response.status)
+    const currentRevision = typeof result === 'object' && result !== null
+      && 'error' in result && typeof result.error === 'object' && result.error !== null
+      && 'currentRevision' in result.error && typeof result.error.currentRevision === 'number'
+      ? result.error.currentRevision
+      : undefined
+    throw new ApiError(message, response.status, currentRevision)
   }
 
   return result as T
@@ -70,6 +89,25 @@ export const workspaceApi = {
   list: () => request<{ workspaces: Workspace[] }>('/api/workspaces'),
   create: (input: { workspaceName: string; description: string }) =>
     request<{ workspace: Workspace }>('/api/workspaces', { method: 'POST', body: JSON.stringify(input) }),
+}
+
+export const documentApi = {
+  create: (workspaceId: string, input: { title: string; content?: Record<string, unknown> }) =>
+    request<{ document: DocumentRecord }>(`/api/workspaces/${workspaceId}/documents`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  get: (workspaceId: string, documentId: string) =>
+    request<{ document: DocumentRecord }>(`/api/workspaces/${workspaceId}/documents/${documentId}`),
+  update: (
+    workspaceId: string,
+    documentId: string,
+    input: { title?: string; content?: Record<string, unknown>; expectedRevision: number },
+  ) =>
+    request<{ document: DocumentRecord }>(`/api/workspaces/${workspaceId}/documents/${documentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
 }
 
 export const authQueryKey = ['auth', 'me'] as const

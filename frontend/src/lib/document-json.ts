@@ -21,7 +21,7 @@ export interface DocumentMark {
   attrs?: Record<string, unknown>
 }
 
-export interface DocumentNode {
+export interface DocumentNode extends Record<string, unknown> {
   type: SupportedDocumentNodeType
   attrs?: Record<string, unknown>
   marks?: DocumentMark[]
