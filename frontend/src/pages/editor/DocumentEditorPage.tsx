@@ -54,6 +54,7 @@ export function DocumentEditorPage() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('unsaved')
   const [saveError, setSaveError] = useState('')
   const [lastSaved, setLastSaved] = useState<string>()
+  const [revision, setRevision] = useState(1)
   const [moreOpen, setMoreOpen] = useState(false)
   const [toolbarError, setToolbarError] = useState('')
   const draftRef = useRef<DocumentNode>(emptyDocumentJson())
@@ -131,7 +132,6 @@ export function DocumentEditorPage() {
   useEffect(() => {
     initializedRef.current = false
     dirtyRef.current = false
-    setDirty(false)
   }, [documentId])
 
   useEffect(() => {
@@ -146,6 +146,7 @@ export function DocumentEditorPage() {
     titleRef.current = record.title
     setTitle(record.title)
     revisionRef.current = record.revision
+    setRevision(record.revision)
     setLastSaved(record.updatedAt)
     setSaveStatus('saved')
     initializedRef.current = true
@@ -167,6 +168,7 @@ export function DocumentEditorPage() {
         expectedRevision,
       })
       revisionRef.current = document.revision
+      setRevision(document.revision)
       queryClient.setQueryData<{ document: DocumentRecord }>(
         ['document', workspaceId, documentId],
         { document },
@@ -324,7 +326,7 @@ export function DocumentEditorPage() {
       <footer className="editor-footer">
         <span>{wordCount} words</span>
         <span>{characterCount} characters</span>
-        <span>Revision {revisionRef.current}</span>
+        <span>Revision {revision}</span>
       </footer>
     </div>
   )

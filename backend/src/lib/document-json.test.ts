@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyDocumentJson, isDocumentJson } from './document-json'
+import { emptyDocumentJson, isDocumentJson } from './document-json.js'
 
 describe('backend document JSON validation', () => {
   it('accepts structured ProseMirror JSON', () => {
