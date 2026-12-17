@@ -7,12 +7,12 @@ teams create and edit structured documents together, compare document revisions,
 surface semantic conflicts, resolve them transparently, and maintain an auditable
 history.
 
-> **Day 2 status:** Registration, login, signed JWT sessions, logout invalidation,
+> **Day 4 status:** Registration, login, signed JWT sessions, logout invalidation,
 > workspace creation/listing/switching, membership authorization, role management,
-> and pending invitations are connected to MongoDB APIs. Dashboard document and
-> activity cards remain explicitly labeled sample content. Password recovery,
-> invitation delivery/acceptance, document persistence, real-time collaboration,
-> and AST conflict resolution are **not implemented**.
+> and pending invitations remain connected to MongoDB APIs. A workspace-authorized
+> rich-text editor now persists validated ProseMirror JSON, stable block-node IDs,
+> and immutable content revisions with compare-and-swap saves. Real-time
+> collaboration and AST conflict resolution are still **not implemented**.
 
 ## Problem and objectives
 

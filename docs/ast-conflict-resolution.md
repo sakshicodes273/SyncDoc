@@ -1,8 +1,9 @@
 # Planned AST conflict resolution architecture
 
-**Status: planned only.** Day 1 does not implement a document editor, AST parser,
-merge engine, conflict UI, or document persistence. No last-write-wins behavior is
-being used or implied.
+**Status: Day 4 foundation only.** SyncDoc now has a validated ProseMirror JSON
+editor, workspace-authorized document persistence, stable block-node IDs, and
+revision-aware compare-and-swap saves. AST parsing, semantic merge, conflict UI,
+and real-time collaboration remain planned.
 
 ## Responsibilities and boundaries
 
@@ -50,6 +51,20 @@ On save, the API verifies workspace authorization and expected revision; a stale
 revision triggers a fresh comparison, not a silent overwrite. Socket collaboration
 may help deliver transactions promptly, while persisted revisions remain the
 auditable source for later comparison and recovery.
+
+## Day 4 node identity strategy
+
+Relevant block nodes receive a `data-node-id` attribute through the editor schema.
+The JSON utility preserves a valid existing ID, repairs duplicate IDs, and assigns
+deterministic IDs to nodes that do not yet have one. The editor plugin repeats this
+check for newly inserted nodes so copied nodes cannot silently retain a duplicate
+ID. Deterministic IDs are derived from node type, document position, and text
+content; they are not regenerated when an existing node keeps its ID.
+
+This strategy is intentionally a lifecycle foundation, not a complete AST identity
+model. Split, join, move, copy/paste, and reparenting behavior still needs dedicated
+tests and future identity rules. Positional paths are not used as durable identity
+across edits.
 
 ## Limitations and decisions to validate
 
