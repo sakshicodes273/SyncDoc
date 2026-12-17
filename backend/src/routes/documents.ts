@@ -1,0 +1,173 @@
+import { Router } from 'express'
+import { Types } from 'mongoose'
+import { z } from 'zod'
+import { authenticate } from '../middleware/authenticate.js'
+import { requireDatabase } from '../middleware/require-database.js'
+import { requireWorkspacePermission } from '../middleware/require-workspace-permission.js'
+import { validateBody } from '../middleware/validate-request.js'
+import { emptyDocumentJson, isDocumentJson } from '../lib/document-json.js'
+import { Document, DocumentRevision } from '../models/Document.js'
+
+const documentJsonSchema = z.custom<Record<string, unknown>>(isDocumentJson, 'Invalid ProseMirror document JSON.')
+
+const createDocumentSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  content: documentJsonSchema.optional(),
+})
+
+const updateDocumentSchema = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  content: documentJsonSchema.optional(),
+  expectedRevision: z.number().int().min(1),
+}).refine((values) => values.title !== undefined || values.content !== undefined, 'At least one document field is required.')
+
+function documentResponse(document: {
+  id: string
+  workspaceId: Types.ObjectId
+  title: string
+  content: Record<string, unknown>
+  schemaVersion: number
+  revision: number
+  updatedBy: Types.ObjectId
+  createdAt: Date
+  updatedAt: Date
+}) {
+  return {
+    id: document.id,
+    workspaceId: document.workspaceId.toString(),
+    title: document.title,
+    content: document.content,
+    schemaVersion: document.schemaVersion,
+    revision: document.revision,
+    updatedBy: document.updatedBy.toString(),
+    createdAt: document.createdAt,
+    updatedAt: document.updatedAt,
+  }
+}
+
+export const documentsRouter = Router({ mergeParams: true })
+
+documentsRouter.use(authenticate, requireDatabase)
+
+documentsRouter.post(
+  '/',
+  requireWorkspacePermission('documents:write'),
+  validateBody(createDocumentSchema),
+  async (request, response, next) => {
+    try {
+      const workspaceId = new Types.ObjectId(request.params.workspaceId)
+      const updatedBy = new Types.ObjectId(request.authUser!.id)
+      const content = request.body.content ?? emptyDocumentJson()
+      const document = await Document.create({
+        workspaceId,
+        title: request.body.title,
+        content,
+        schemaVersion: 1,
+        revision: 1,
+        updatedBy,
+      })
+      await DocumentRevision.create({
+        documentId: document._id,
+        workspaceId,
+        revision: 1,
+        content,
+        schemaVersion: 1,
+        updatedBy,
+        metadata: { title: document.title, reason: 'content-update' },
+      })
+      response.status(201).json({ document: documentResponse(document) })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+documentsRouter.get(
+  '/',
+  requireWorkspacePermission('documents:read'),
+  async (request, response, next) => {
+    try {
+      const documents = await Document.find({ workspaceId: request.params.workspaceId })
+        .sort({ updatedAt: -1 })
+        .select('workspaceId title content schemaVersion revision updatedBy createdAt updatedAt')
+      response.json({ documents: documents.map(documentResponse) })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+documentsRouter.get(
+  '/:documentId',
+  requireWorkspacePermission('documents:read'),
+  async (request, response, next) => {
+    try {
+      const document = await Document.findOne({
+        _id: request.params.documentId,
+        workspaceId: request.params.workspaceId,
+      })
+      if (!document) {
+        response.status(404).json({ error: { message: 'Document not found.' } })
+        return
+      }
+      response.json({ document: documentResponse(document) })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+documentsRouter.patch(
+  '/:documentId',
+  requireWorkspacePermission('documents:write'),
+  validateBody(updateDocumentSchema),
+  async (request, response, next) => {
+    try {
+      const { title, content, expectedRevision } = request.body as z.infer<typeof updateDocumentSchema>
+      const current = await Document.findOne({
+        _id: request.params.documentId,
+        workspaceId: request.params.workspaceId,
+      })
+      if (!current) {
+        response.status(404).json({ error: { message: 'Document not found.' } })
+        return
+      }
+      if (current.revision !== expectedRevision) {
+        response.status(409).json({
+          error: {
+            message: 'This document changed elsewhere. Reload it before saving.',
+            currentRevision: current.revision,
+          },
+        })
+        return
+      }
+
+      const contentChanged = content !== undefined && JSON.stringify(content) !== JSON.stringify(current.content)
+      const nextTitle = title ?? current.title
+      if (!contentChanged && nextTitle === current.title) {
+        response.json({ document: documentResponse(current) })
+        return
+      }
+
+      if (contentChanged) {
+        current.revision += 1
+        current.content = content
+        await DocumentRevision.create({
+          documentId: current._id,
+          workspaceId: current.workspaceId,
+          revision: current.revision,
+          content,
+          schemaVersion: current.schemaVersion,
+          updatedBy: new Types.ObjectId(request.authUser!.id),
+          metadata: { title: nextTitle, reason: 'content-update' },
+        })
+      }
+      current.title = nextTitle
+      current.updatedBy = new Types.ObjectId(request.authUser!.id)
+      await current.save()
+      response.json({ document: documentResponse(current) })
+    } catch (error) {
+      next(error)
+    }
+  },
+)

@@ -1,0 +1,56 @@
+import { Schema, model, Types } from 'mongoose'
+
+export interface DocumentRecord {
+  workspaceId: Types.ObjectId
+  title: string
+  content: Record<string, unknown>
+  schemaVersion: number
+  revision: number
+  updatedBy: Types.ObjectId
+  createdAt: Date
+  updatedAt: Date
+}
+
+export interface DocumentRevisionRecord {
+  documentId: Types.ObjectId
+  workspaceId: Types.ObjectId
+  revision: number
+  content: Record<string, unknown>
+  schemaVersion: number
+  updatedBy: Types.ObjectId
+  metadata: {
+    title: string
+    reason: 'content-update'
+  }
+  createdAt: Date
+}
+
+const documentSchema = new Schema({
+  workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true, index: true },
+  title: { type: String, required: true, trim: true, maxlength: 200 },
+  content: { type: Schema.Types.Mixed, required: true },
+  schemaVersion: { type: Number, required: true, default: 1 },
+  revision: { type: Number, required: true, default: 1, min: 1 },
+  updatedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+}, { timestamps: true })
+
+documentSchema.index({ workspaceId: 1, updatedAt: -1 })
+
+const documentRevisionSchema = new Schema({
+  documentId: { type: Schema.Types.ObjectId, ref: 'Document', required: true, index: true },
+  workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true, index: true },
+  revision: { type: Number, required: true, min: 1 },
+  content: { type: Schema.Types.Mixed, required: true },
+  schemaVersion: { type: Number, required: true, default: 1 },
+  updatedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  metadata: {
+    title: { type: String, required: true, maxlength: 200 },
+    reason: { type: String, enum: ['content-update'], required: true },
+  },
+  createdAt: { type: Date, required: true, default: Date.now },
+}, { versionKey: false })
+
+documentRevisionSchema.index({ documentId: 1, revision: 1 }, { unique: true })
+
+export const Document = model<DocumentRecord>('Document', documentSchema)
+export const DocumentRevision = model<DocumentRevisionRecord>('DocumentRevision', documentRevisionSchema)
