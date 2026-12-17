@@ -95,7 +95,7 @@ export function EditorToolbar({ editor, onError }: EditorToolbarProps) {
     reader.onerror = () => onError('The image could not be read.')
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        editor.chain().focus().setImage({ src: reader.result, alt: file.name }).run()
+        activeEditor.chain().focus().setImage({ src: reader.result, alt: file.name }).run()
       }
     }
     reader.readAsDataURL(file)

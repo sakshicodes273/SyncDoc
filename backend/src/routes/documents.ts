@@ -43,10 +43,10 @@ function documentResponse(document: {
     createdAt: document.createdAt,
     updatedAt: document.updatedAt,
   }
+}
 
-  function workspaceIdFrom(params: unknown): string {
-    return (params as { workspaceId: string }).workspaceId
-  }
+function workspaceIdFrom(params: unknown): string {
+  return (params as { workspaceId: string }).workspaceId
 }
 
 export const documentsRouter = Router({ mergeParams: true })
