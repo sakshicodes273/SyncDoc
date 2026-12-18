@@ -20,7 +20,8 @@ export interface DocumentRevisionRecord {
   updatedBy: Types.ObjectId
   metadata: {
     title: string
-    reason: 'content-update'
+    reason: 'content-update' | 'restore'
+    changeSummary?: string
   }
   createdAt: Date
 }
@@ -45,12 +46,14 @@ const documentRevisionSchema = new Schema({
   updatedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   metadata: {
     title: { type: String, required: true, maxlength: 200 },
-    reason: { type: String, enum: ['content-update'], required: true },
+    reason: { type: String, enum: ['content-update', 'restore'], required: true },
+    changeSummary: { type: String, trim: true, maxlength: 500 },
   },
   createdAt: { type: Date, required: true, default: Date.now },
 }, { versionKey: false })
 
 documentRevisionSchema.index({ documentId: 1, revision: 1 }, { unique: true })
+documentRevisionSchema.index({ documentId: 1, createdAt: -1 })
 
 export const Document = model<DocumentRecord>('Document', documentSchema)
 export const DocumentRevision = model<DocumentRevisionRecord>('DocumentRevision', documentRevisionSchema)
