@@ -28,6 +28,40 @@ export interface DocumentRecord {
   updatedAt: string
 }
 
+export interface DocumentRevisionRecord {
+  id: string
+  documentId: string
+  workspaceId: string
+  revision: number
+  content: Record<string, unknown>
+  schemaVersion: number
+  updatedBy: string
+  editorName: string
+  changeSummary?: string
+  metadata: {
+    title: string
+    reason: 'content-update' | 'restore'
+    changeSummary?: string
+  }
+  createdAt: string
+}
+
+export type DocumentChangeType = 'inserted' | 'deleted' | 'modified' | 'moved' | 'ambiguous'
+
+export interface DocumentChange {
+  changeType: DocumentChangeType
+  nodeType: string
+  nodeId?: string
+  oldPath?: number[]
+  newPath?: number[]
+  oldParentId?: string
+  newParentId?: string
+  field?: 'text' | 'attrs' | 'marks'
+  oldValue?: unknown
+  newValue?: unknown
+  candidates?: Array<{ nodeId?: string; path: number[] }>
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly currentRevision?: number
@@ -108,6 +142,33 @@ export const documentApi = {
       method: 'PATCH',
       body: JSON.stringify(input),
     }),
+}
+
+export const revisionApi = {
+  list: (documentId: string, page = 1, limit = 20) =>
+    request<{
+      revisions: DocumentRevisionRecord[]
+      pagination: { page: number; limit: number; total: number; pageCount: number }
+    }>(`/api/documents/${documentId}/revisions?page=${page}&limit=${limit}`),
+  get: (documentId: string, revisionId: string) =>
+    request<{ revision: DocumentRevisionRecord }>(`/api/documents/${documentId}/revisions/${revisionId}`),
+  compare: (
+    documentId: string,
+    input: { previousRevisionId: string; currentRevisionId: string },
+  ) =>
+    request<{ comparison: { changes: DocumentChange[]; ambiguousMatches: number } }>(
+      `/api/documents/${documentId}/revisions/compare`,
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+  restore: (
+    documentId: string,
+    revisionId: string,
+    input: { expectedRevision: number },
+  ) =>
+    request<{ document: DocumentRecord; revision?: DocumentRevisionRecord }>(
+      `/api/documents/${documentId}/revisions/${revisionId}/restore`,
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
 }
 
 export const authQueryKey = ['auth', 'me'] as const

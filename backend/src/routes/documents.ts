@@ -6,6 +6,7 @@ import { requireDatabase } from '../middleware/require-database.js'
 import { requireWorkspacePermission } from '../middleware/require-workspace-permission.js'
 import { validateBody } from '../middleware/validate-request.js'
 import { emptyDocumentJson, isDocumentJson } from '../lib/document-json.js'
+import { saveDocumentWithRevision } from '../lib/document-revision-write.js'
 import { Document, DocumentRevision } from '../models/Document.js'
 
 const documentJsonSchema = z.custom<Record<string, unknown>>(isDocumentJson, 'Invalid ProseMirror document JSON.')
@@ -153,23 +154,59 @@ documentsRouter.patch(
         return
       }
 
+      const updatedBy = new Types.ObjectId(request.authUser!.id)
       if (contentChanged) {
-        current.revision += 1
-        current.content = content
-        await DocumentRevision.create({
+        const updated = await saveDocumentWithRevision({
           documentId: current._id,
           workspaceId: current.workspaceId,
-          revision: current.revision,
+          expectedRevision: expectedRevision,
           content,
+          title: nextTitle,
           schemaVersion: current.schemaVersion,
-          updatedBy: new Types.ObjectId(request.authUser!.id),
-          metadata: { title: nextTitle, reason: 'content-update' },
+          updatedBy,
+          previousUpdatedBy: current.updatedBy,
+          previousContent: current.content,
+          previousTitle: current.title,
+          changeSummary: 'Document content updated',
+          reason: 'content-update',
         })
+        if (!updated) {
+          response.status(409).json({
+            error: {
+              message: 'This document changed elsewhere. Reload it before saving.',
+              currentRevision: current.revision,
+            },
+          })
+          return
+        }
+        response.json({ document: documentResponse(updated) })
+        return
       }
-      current.title = nextTitle
-      current.updatedBy = new Types.ObjectId(request.authUser!.id)
-      await current.save()
-      response.json({ document: documentResponse(current) })
+
+      const updated = await Document.findOneAndUpdate(
+        {
+          _id: current._id,
+          workspaceId: current.workspaceId,
+          revision: expectedRevision,
+        },
+        {
+          $set: {
+            title: nextTitle,
+            updatedBy,
+          },
+        },
+        { new: true, runValidators: true },
+      )
+      if (!updated) {
+        response.status(409).json({
+          error: {
+            message: 'This document changed elsewhere. Reload it before saving.',
+            currentRevision: current.revision,
+          },
+        })
+        return
+      }
+      response.json({ document: documentResponse(updated) })
     } catch (error) {
       next(error)
     }

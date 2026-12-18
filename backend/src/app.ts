@@ -8,6 +8,7 @@ import { requireSameOrigin } from './middleware/require-same-origin.js'
 import { authRouter } from './routes/auth.js'
 import { documentsRouter } from './routes/documents.js'
 import { healthRouter } from './routes/health.js'
+import { revisionsRouter } from './routes/revisions.js'
 import { workspacesRouter } from './routes/workspaces.js'
 
 export const app = express()
@@ -21,6 +22,7 @@ app.use('/api', requireSameOrigin)
 app.use('/api/health', healthRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/workspaces/:workspaceId/documents', documentsRouter)
+app.use('/api/documents', revisionsRouter)
 app.use('/api/workspaces', workspacesRouter)
 app.use(notFoundHandler)
 app.use(errorHandler)

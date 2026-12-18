@@ -96,7 +96,7 @@ function compareNodeFields(oldNode: FlatNode, newNode: FlatNode): DocumentChange
   const changes: DocumentChange[] = []
   const common = {
     nodeType: newNode.node.type as string,
-    nodeId: newNode.nodeId,
+    nodeId: newNode.nodeId ?? newNode.parentId,
     oldPath: oldNode.path,
     newPath: newNode.path,
   }
@@ -187,7 +187,7 @@ export function compareDocumentJson(
       matches.push({ oldNode: oldCandidates[0]!, newNode: newCandidates[0]! })
       matchedOld.add(oldCandidates[0]!)
       matchedNew.add(newCandidates[0]!)
-    } else if (oldCandidates.length > 0 || newCandidates.length > 0) {
+    } else if (oldCandidates.length > 1 || newCandidates.length > 1) {
       const candidates = [...oldCandidates, ...newCandidates]
       const first = oldCandidates[0] ?? newCandidates[0]!
       addAmbiguous(changes, first, candidates)
@@ -198,13 +198,13 @@ export function compareDocumentJson(
   const unmatchedNew = newNodes.filter((node) => !matchedNew.has(node))
 
   const fallbackGroups = new Map<string, { oldNodes: FlatNode[]; newNodes: FlatNode[] }>()
-  unmatchedOld.forEach((node) => {
+  unmatchedOld.filter((node) => !node.nodeId).forEach((node) => {
     const key = `${parentKey(node)}|${node.node.type}|${node.signature}`
     const group = fallbackGroups.get(key) ?? { oldNodes: [], newNodes: [] }
     group.oldNodes.push(node)
     fallbackGroups.set(key, group)
   })
-  unmatchedNew.forEach((node) => {
+  unmatchedNew.filter((node) => !node.nodeId).forEach((node) => {
     const key = `${parentKey(node)}|${node.node.type}|${node.signature}`
     const group = fallbackGroups.get(key) ?? { oldNodes: [], newNodes: [] }
     group.newNodes.push(node)
@@ -225,13 +225,13 @@ export function compareDocumentJson(
   })
 
   const positionalGroups = new Map<string, { oldNodes: FlatNode[]; newNodes: FlatNode[] }>()
-  unmatchedOld.filter((node) => !matchedOld.has(node)).forEach((node) => {
+  unmatchedOld.filter((node) => !node.nodeId && !matchedOld.has(node)).forEach((node) => {
     const key = `${parentKey(node)}|${node.node.type}|${pathKey(node.path)}`
     const group = positionalGroups.get(key) ?? { oldNodes: [], newNodes: [] }
     group.oldNodes.push(node)
     positionalGroups.set(key, group)
   })
-  unmatchedNew.filter((node) => !matchedNew.has(node)).forEach((node) => {
+  unmatchedNew.filter((node) => !node.nodeId && !matchedNew.has(node)).forEach((node) => {
     const key = `${parentKey(node)}|${node.node.type}|${pathKey(node.path)}`
     const group = positionalGroups.get(key) ?? { oldNodes: [], newNodes: [] }
     group.newNodes.push(node)

@@ -13,11 +13,12 @@ import Underline from '@tiptap/extension-underline'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, Download, MoreHorizontal, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Download, History, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link as RouterLink, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { EditorToolbar } from '../../components/editor/EditorToolbar'
 import { NodeIdentity } from '../../components/editor/NodeIdentity'
+import { RevisionHistoryPanel } from '../../components/editor/RevisionHistoryPanel'
 import type { DashboardOutletContext } from '../../components/layout/DashboardLayout'
 import {
   ApiError,
@@ -56,6 +57,7 @@ export function DocumentEditorPage() {
   const [lastSaved, setLastSaved] = useState<string>()
   const [revision, setRevision] = useState(1)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [toolbarError, setToolbarError] = useState('')
   const draftRef = useRef<DocumentNode>(emptyDocumentJson())
   const titleRef = useRef('Untitled document')
@@ -220,6 +222,29 @@ export function DocumentEditorPage() {
     URL.revokeObjectURL(url)
   }
 
+  const handleRestored = useCallback((document: DocumentRecord) => {
+    if (!editor) return
+    const normalized = normalizeDocumentJson(document.content)
+    loadingRef.current = true
+    editor.commands.setContent(normalized)
+    loadingRef.current = false
+    draftRef.current = normalized
+    setDraft(normalized)
+    titleRef.current = document.title
+    setTitle(document.title)
+    revisionRef.current = document.revision
+    setRevision(document.revision)
+    dirtyRef.current = false
+    setDirty(false)
+    setSaveStatus('saved')
+    setLastSaved(document.updatedAt)
+    setHistoryOpen(false)
+    queryClient.setQueryData<{ document: DocumentRecord }>(
+      ['document', workspaceId, documentId],
+      { document },
+    )
+  }, [documentId, editor, queryClient, workspaceId])
+
   const text = editor?.getText() ?? ''
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0
   const characterCount = text.length
@@ -287,6 +312,15 @@ export function DocumentEditorPage() {
           <span>{statusLabel}</span>
           <small>{formatSavedTime(lastSaved)}</small>
         </div>
+        <button
+          type="button"
+          className="editor-history-button"
+          aria-label="Open version history"
+          onClick={() => setHistoryOpen(true)}
+        >
+          <History />
+          <span>History</span>
+        </button>
         <div className="editor-more">
           <button type="button" className="editor-more-button" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>
             <MoreHorizontal />
@@ -328,6 +362,15 @@ export function DocumentEditorPage() {
         <span>{characterCount} characters</span>
         <span>Revision {revision}</span>
       </footer>
+
+      {historyOpen && documentId && (
+        <RevisionHistoryPanel
+          documentId={documentId}
+          currentRevision={revision}
+          onClose={() => setHistoryOpen(false)}
+          onRestored={handleRestored}
+        />
+      )}
     </div>
   )
 }
