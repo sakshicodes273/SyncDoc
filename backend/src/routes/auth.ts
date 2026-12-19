@@ -1,7 +1,7 @@
 import { compare, hash } from 'bcryptjs'
 import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
-import jwt, { JsonWebTokenError, TokenExpiredError } from 'jsonwebtoken'
+import jwt from 'jsonwebtoken'
 import { z } from 'zod'
 import { env } from '../config/env.js'
 import { authenticate, clearSessionCookie, issueSessionToken, sessionCookieName, setSessionCookie } from '../middleware/authenticate.js'
@@ -114,7 +114,7 @@ authRouter.post('/logout', (request, response, next) => {
     }
     payload = verified
   } catch (error) {
-    if (error instanceof TokenExpiredError || error instanceof JsonWebTokenError) {
+    if (error instanceof jwt.TokenExpiredError || error instanceof jwt.JsonWebTokenError) {
       response.status(204).end()
       return
     }

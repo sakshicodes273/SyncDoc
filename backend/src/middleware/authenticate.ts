@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express'
-import jwt, { TokenExpiredError } from 'jsonwebtoken'
+import jwt from 'jsonwebtoken'
 import { env } from '../config/env.js'
 import { User } from '../models/User.js'
 import { isDatabaseAvailable } from './require-database.js'
@@ -45,7 +45,7 @@ export const authenticate: RequestHandler = async (request, response, next) => {
   } catch (error) {
     response.status(401).json({
       error: {
-        message: error instanceof TokenExpiredError ? 'Session expired. Please sign in again.' : 'Authentication required.',
+        message: error instanceof jwt.TokenExpiredError ? 'Session expired. Please sign in again.' : 'Authentication required.',
       },
     })
     return
