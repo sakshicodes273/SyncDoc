@@ -6,6 +6,7 @@ import { requireDatabase } from '../middleware/require-database.js'
 import { requireDocumentPermission } from '../middleware/require-document-permission.js'
 import { validateBody } from '../middleware/validate-request.js'
 import { compareDocumentJson } from '../lib/document-comparison.js'
+import { mergeDocumentJson, type MergeResolution } from '../lib/document-merge.js'
 import { saveDocumentWithRevision } from '../lib/document-revision-write.js'
 import { Document, DocumentRevision, type DocumentRecord, type DocumentRevisionRecord } from '../models/Document.js'
 import { User } from '../models/User.js'
@@ -22,6 +23,23 @@ const compareSchema = z.object({
 
 const restoreSchema = z.object({
   expectedRevision: z.number().int().min(1),
+})
+
+const mergeRevisionIdsSchema = z.object({
+  baseRevisionId: z.string().refine(Types.ObjectId.isValid, 'Invalid base revision ID.'),
+  userARevisionId: z.string().refine(Types.ObjectId.isValid, 'Invalid User A revision ID.'),
+  userBRevisionId: z.string().refine(Types.ObjectId.isValid, 'Invalid User B revision ID.'),
+})
+
+const mergePreviewSchema = mergeRevisionIdsSchema
+
+const mergeResolveSchema = mergeRevisionIdsSchema.extend({
+  expectedRevision: z.number().int().min(1),
+  resolutions: z.array(z.object({
+    conflictId: z.string().min(1),
+    choice: z.enum(['userA', 'userB', 'manual']),
+    manualValue: z.unknown().optional(),
+  })).max(500),
 })
 
 function revisionResponse(
@@ -62,6 +80,23 @@ async function editorNames(revisions: Array<DocumentRevisionRecord & { _id: Type
   const users = await User.find({ _id: { $in: ids } }).select('fullName')
   const names = new Map(users.map((user) => [user.id, user.fullName]))
   return revisions.map((revision) => names.get(revision.updatedBy.toString()) ?? 'Unknown editor')
+}
+
+async function revisionsForDocument(
+  document: HydratedDocument<DocumentRecord>,
+  ids: { baseRevisionId: string; userARevisionId: string; userBRevisionId: string },
+) {
+  const revisionIds = [ids.baseRevisionId, ids.userARevisionId, ids.userBRevisionId]
+  const revisions = await DocumentRevision.find({
+    documentId: document._id,
+    _id: { $in: revisionIds },
+  }).lean()
+  const byId = new Map(revisions.map((revision) => [revision._id.toString(), revision]))
+  const base = byId.get(ids.baseRevisionId)
+  const userA = byId.get(ids.userARevisionId)
+  const userB = byId.get(ids.userBRevisionId)
+  if (!base || !userA || !userB) return null
+  return { base, userA, userB }
 }
 
 export const revisionsRouter = Router({ mergeParams: true })
@@ -125,6 +160,156 @@ revisionsRouter.post(
       }
       const comparison = compareDocumentJson(previous.content, current.content)
       response.json({ comparison })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+revisionsRouter.get(
+  '/:documentId/conflicts',
+  requireDocumentPermission('documents:read'),
+  async (request, response, next) => {
+    try {
+      const parsed = mergeRevisionIdsSchema.safeParse(request.query)
+      if (!parsed.success) {
+        response.status(400).json({ error: { message: 'Invalid merge revision IDs.' } })
+        return
+      }
+      const document = response.locals.document as HydratedDocument<DocumentRecord>
+      const revisions = await revisionsForDocument(document, parsed.data)
+      if (!revisions) {
+        response.status(404).json({ error: { message: 'Revision not found.' } })
+        return
+      }
+      const result = mergeDocumentJson(
+        revisions.base.content,
+        revisions.userA.content,
+        revisions.userB.content,
+      )
+      response.json({
+        conflicts: result.conflicts,
+        independentChanges: result.independentChanges,
+        hasUnresolvedConflicts: result.hasUnresolvedConflicts,
+      })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+revisionsRouter.post(
+  '/:documentId/merge/preview',
+  requireDocumentPermission('documents:read'),
+  validateBody(mergePreviewSchema),
+  async (request, response, next) => {
+    try {
+      const document = response.locals.document as HydratedDocument<DocumentRecord>
+      const revisions = await revisionsForDocument(document, request.body)
+      if (!revisions) {
+        response.status(404).json({ error: { message: 'Revision not found.' } })
+        return
+      }
+      const result = mergeDocumentJson(
+        revisions.base.content,
+        revisions.userA.content,
+        revisions.userB.content,
+      )
+      response.json(result)
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+revisionsRouter.post(
+  '/:documentId/merge/resolve',
+  requireDocumentPermission('documents:write'),
+  validateBody(mergeResolveSchema),
+  async (request, response, next) => {
+    try {
+      const document = response.locals.document as HydratedDocument<DocumentRecord>
+      const body = request.body as z.infer<typeof mergeResolveSchema>
+      if (document.revision !== body.expectedRevision) {
+        response.status(409).json({
+          error: {
+            message: 'This document changed elsewhere. Reload it before merging.',
+            currentRevision: document.revision,
+          },
+        })
+        return
+      }
+
+      const revisions = await revisionsForDocument(document, body)
+      if (!revisions) {
+        response.status(404).json({ error: { message: 'Revision not found.' } })
+        return
+      }
+      const result = mergeDocumentJson(
+        revisions.base.content,
+        revisions.userA.content,
+        revisions.userB.content,
+        body.resolutions as MergeResolution[],
+      )
+      if (result.hasUnresolvedConflicts) {
+        response.status(409).json({
+          error: {
+            message: 'Resolve every conflict before applying the merge.',
+            conflicts: result.conflicts,
+          },
+        })
+        return
+      }
+
+      const updatedBy = new Types.ObjectId(request.authUser!.id)
+      const sourceRevisionIds = [revisions.userA._id, revisions.userB._id]
+      const updated = await saveDocumentWithRevision({
+        documentId: document._id,
+        workspaceId: document.workspaceId,
+        expectedRevision: body.expectedRevision,
+        content: result.document,
+        title: document.title,
+        schemaVersion: document.schemaVersion,
+        updatedBy,
+        previousUpdatedBy: document.updatedBy,
+        previousContent: document.content,
+        previousTitle: document.title,
+        changeSummary: 'Merged document revisions',
+        reason: 'merge',
+        mergeMetadata: {
+          mergeParticipants: [
+            revisions.userA.updatedBy,
+            revisions.userB.updatedBy,
+            updatedBy,
+          ],
+          baseRevisionId: revisions.base._id,
+          sourceRevisionIds,
+          mergedAt: new Date(),
+        },
+      })
+      if (!updated) {
+        response.status(409).json({
+          error: {
+            message: 'This document changed elsewhere. Reload it before merging.',
+            currentRevision: document.revision,
+          },
+        })
+        return
+      }
+
+      const revision = await DocumentRevision.findOne({
+        documentId: document._id,
+        revision: updated.revision,
+      }).lean()
+      response.json({
+        document: documentResponse(updated),
+        revision: revision ? revisionResponse(
+          revision as DocumentRevisionRecord & { _id: Types.ObjectId },
+          request.authUser!.fullName,
+        ) : undefined,
+        conflicts: result.conflicts,
+        independentChanges: result.independentChanges,
+      })
     } catch (error) {
       next(error)
     }

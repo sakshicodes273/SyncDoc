@@ -20,8 +20,12 @@ export interface DocumentRevisionRecord {
   updatedBy: Types.ObjectId
   metadata: {
     title: string
-    reason: 'content-update' | 'restore'
+    reason: 'content-update' | 'restore' | 'merge'
     changeSummary?: string
+    mergeParticipants?: Types.ObjectId[]
+    baseRevisionId?: Types.ObjectId
+    sourceRevisionIds?: Types.ObjectId[]
+    mergedAt?: Date
   }
   createdAt: Date
 }
@@ -46,8 +50,12 @@ const documentRevisionSchema = new Schema({
   updatedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   metadata: {
     title: { type: String, required: true, maxlength: 200 },
-    reason: { type: String, enum: ['content-update', 'restore'], required: true },
+    reason: { type: String, enum: ['content-update', 'restore', 'merge'], required: true },
     changeSummary: { type: String, trim: true, maxlength: 500 },
+    mergeParticipants: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    baseRevisionId: { type: Schema.Types.ObjectId, ref: 'DocumentRevision' },
+    sourceRevisionIds: [{ type: Schema.Types.ObjectId, ref: 'DocumentRevision' }],
+    mergedAt: { type: Date },
   },
   createdAt: { type: Date, required: true, default: Date.now },
 }, { versionKey: false })

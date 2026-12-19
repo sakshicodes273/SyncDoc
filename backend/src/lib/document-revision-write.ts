@@ -13,7 +13,13 @@ interface RevisionWriteInput {
   previousContent: Record<string, unknown>
   previousTitle: string
   changeSummary: string
-  reason: 'content-update' | 'restore'
+  reason: 'content-update' | 'restore' | 'merge'
+  mergeMetadata?: {
+    mergeParticipants: Types.ObjectId[]
+    baseRevisionId: Types.ObjectId
+    sourceRevisionIds: Types.ObjectId[]
+    mergedAt: Date
+  }
 }
 
 class DocumentStaleError extends Error {}
@@ -40,6 +46,7 @@ function revisionSetOnInsert(input: RevisionWriteInput) {
       title: input.title,
       reason: input.reason,
       changeSummary: input.changeSummary,
+      ...(input.mergeMetadata ?? {}),
     },
   }
 }
