@@ -62,6 +62,44 @@ export interface DocumentChange {
   candidates?: Array<{ nodeId?: string; path: number[] }>
 }
 
+export type MergeConflictType =
+  | 'text'
+  | 'attribute'
+  | 'delete-update'
+  | 'move'
+  | 'inserted-node'
+  | 'ambiguous'
+
+export interface MergeConflict {
+  id: string
+  nodeId: string
+  conflictType: MergeConflictType
+  baseValue: unknown
+  userAValue: unknown
+  userBValue: unknown
+  resolutionStatus: 'unresolved' | 'resolved'
+  conflictingKeys?: string[]
+}
+
+export interface IndependentChange {
+  nodeId: string
+  field: 'text' | 'attributes' | 'delete' | 'insert' | 'move'
+  source: 'userA' | 'userB' | 'both'
+}
+
+export interface MergePreview {
+  document: Record<string, unknown>
+  conflicts: MergeConflict[]
+  independentChanges: IndependentChange[]
+  hasUnresolvedConflicts: boolean
+}
+
+export interface MergeResolution {
+  conflictId: string
+  choice: 'userA' | 'userB' | 'manual'
+  manualValue?: unknown
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly currentRevision?: number
@@ -169,6 +207,45 @@ export const revisionApi = {
       `/api/documents/${documentId}/revisions/${revisionId}/restore`,
       { method: 'POST', body: JSON.stringify(input) },
     ),
+}
+
+export const mergeApi = {
+  conflicts: (
+    documentId: string,
+    input: { baseRevisionId: string; userARevisionId: string; userBRevisionId: string },
+  ) => request<{
+    conflicts: MergeConflict[]
+    independentChanges: IndependentChange[]
+    hasUnresolvedConflicts: boolean
+  }>(
+    `/api/documents/${documentId}/conflicts?baseRevisionId=${input.baseRevisionId}`
+      + `&userARevisionId=${input.userARevisionId}&userBRevisionId=${input.userBRevisionId}`,
+  ),
+  preview: (
+    documentId: string,
+    input: { baseRevisionId: string; userARevisionId: string; userBRevisionId: string },
+  ) => request<MergePreview>(`/api/documents/${documentId}/merge/preview`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  }),
+  resolve: (
+    documentId: string,
+    input: {
+      baseRevisionId: string
+      userARevisionId: string
+      userBRevisionId: string
+      expectedRevision: number
+      resolutions: MergeResolution[]
+    },
+  ) => request<{
+    document: DocumentRecord
+    revision?: DocumentRevisionRecord
+    conflicts: MergeConflict[]
+    independentChanges: IndependentChange[]
+  }>(`/api/documents/${documentId}/merge/resolve`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  }),
 }
 
 export const authQueryKey = ['auth', 'me'] as const

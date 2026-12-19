@@ -13,7 +13,7 @@ import Underline from '@tiptap/extension-underline'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, Download, History, MoreHorizontal, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Download, GitCompareArrows, History, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link as RouterLink, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { EditorToolbar } from '../../components/editor/EditorToolbar'
@@ -312,6 +312,15 @@ export function DocumentEditorPage() {
           <span>{statusLabel}</span>
           <small>{formatSavedTime(lastSaved)}</small>
         </div>
+        {documentId && (
+          <RouterLink
+            className="editor-history-button"
+            to={`/workspace/documents/${documentId}/conflicts`}
+          >
+            <GitCompareArrows />
+            <span>Merge</span>
+          </RouterLink>
+        )}
         <button
           type="button"
           className="editor-history-button"

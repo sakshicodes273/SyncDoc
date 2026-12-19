@@ -124,6 +124,14 @@ function nodeTextSignature(node: Record<string, unknown>): string {
   })
 }
 
+function hasStableChildren(node: Record<string, unknown>): boolean {
+  if (!Array.isArray(node.content)) return false
+  return node.content.some((child) =>
+    isRecord(child)
+    && stableBlockTypes.has(child.type as string)
+    && typeof (isRecord(child.attrs) ? child.attrs.id : undefined) === 'string')
+}
+
 function nodeTypeChanged(base: Record<string, unknown>, branch: Record<string, unknown>): boolean {
   return base.type !== branch.type
 }
@@ -281,23 +289,25 @@ export function detectDocumentConflicts(
 
     const aNode = aEntry.node
     const bNode = bEntry.node
-    const aTextChanged = changedField(baseNode, aNode, 'text')
-    const bTextChanged = changedField(baseNode, bNode, 'text')
-    if (aTextChanged && bTextChanged
-      && nodeTextSignature(aNode) !== nodeTextSignature(bNode)) {
-      addConflict(conflicts, {
-        nodeId: id,
-        conflictType: 'text',
-        baseValue: nodeText(baseNode),
-        userAValue: nodeText(aNode),
-        userBValue: nodeText(bNode),
-      })
-    } else if (aTextChanged || bTextChanged) {
-      independentChanges.push({
-        nodeId: id,
-        field: 'text',
-        source: aTextChanged && bTextChanged ? 'both' : aTextChanged ? 'userA' : 'userB',
-      })
+    if (!hasStableChildren(baseNode)) {
+      const aTextChanged = changedField(baseNode, aNode, 'text')
+      const bTextChanged = changedField(baseNode, bNode, 'text')
+      if (aTextChanged && bTextChanged
+        && nodeTextSignature(aNode) !== nodeTextSignature(bNode)) {
+        addConflict(conflicts, {
+          nodeId: id,
+          conflictType: 'text',
+          baseValue: nodeText(baseNode),
+          userAValue: nodeText(aNode),
+          userBValue: nodeText(bNode),
+        })
+      } else if (aTextChanged || bTextChanged) {
+        independentChanges.push({
+          nodeId: id,
+          field: 'text',
+          source: aTextChanged && bTextChanged ? 'both' : aTextChanged ? 'userA' : 'userB',
+        })
+      }
     }
 
     const keys = attrConflictKeys(baseNode, aNode, bNode)
