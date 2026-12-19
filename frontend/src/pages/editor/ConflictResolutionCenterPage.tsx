@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ChevronLeft, ChevronRight, GitCompareArrows, Sparkles } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link as RouterLink, useOutletContext, useParams } from 'react-router-dom'
 import type { DashboardOutletContext } from '../../components/layout/DashboardLayout'
 import {
@@ -44,9 +44,9 @@ export function ConflictResolutionCenterPage() {
   const { currentWorkspace } = useOutletContext<DashboardOutletContext>()
   const queryClient = useQueryClient()
   const workspaceId = currentWorkspace?.id
-  const [baseRevisionId, setBaseRevisionId] = useState('')
-  const [userARevisionId, setUserARevisionId] = useState('')
-  const [userBRevisionId, setUserBRevisionId] = useState('')
+  const [baseRevisionOverride, setBaseRevisionOverride] = useState<string>()
+  const [userARevisionOverride, setUserARevisionOverride] = useState<string>()
+  const [userBRevisionOverride, setUserBRevisionOverride] = useState<string>()
   const [activeIndex, setActiveIndex] = useState(0)
   const [resolutionChoices, setResolutionChoices] = useState<Record<string, ResolutionChoice>>({})
   const [manualValues, setManualValues] = useState<Record<string, string>>({})
@@ -64,17 +64,25 @@ export function ConflictResolutionCenterPage() {
     enabled: Boolean(documentId),
   })
 
-  useEffect(() => {
-    const revisions = revisionsQuery.data?.revisions ?? []
-    if (revisions.length === 0) return
-    const current = revisions.find((revision) => revision.revision === documentQuery.data?.document.revision)
-    const previous = revisions
-      .filter((revision) => revision.revision < (current?.revision ?? 0))
-      .sort((a, b) => b.revision - a.revision)[0]
-    if (!baseRevisionId) setBaseRevisionId(previous?.id ?? revisions.at(-1)?.id ?? '')
-    if (!userARevisionId) setUserARevisionId(current?.id ?? revisions[0]?.id ?? '')
-    if (!userBRevisionId) setUserBRevisionId(previous?.id ?? revisions.at(-1)?.id ?? '')
-  }, [baseRevisionId, documentQuery.data?.document.revision, revisionsQuery.data?.revisions, userARevisionId, userBRevisionId])
+  const revisions = revisionsQuery.data?.revisions ?? []
+  const currentRevision = revisions.find(
+    (revision) => revision.revision === documentQuery.data?.document.revision,
+  )
+  const previousRevision = revisions
+    .filter((revision) => revision.revision < (currentRevision?.revision ?? 0))
+    .sort((a, b) => b.revision - a.revision)[0]
+  const baseRevisionId = baseRevisionOverride
+    ?? previousRevision?.id
+    ?? revisions.at(-1)?.id
+    ?? ''
+  const userARevisionId = userARevisionOverride
+    ?? currentRevision?.id
+    ?? revisions[0]?.id
+    ?? ''
+  const userBRevisionId = userBRevisionOverride
+    ?? previousRevision?.id
+    ?? revisions.at(-1)?.id
+    ?? ''
 
   const previewMutation = useMutation({
     mutationFn: () => mergeApi.preview(documentId!, {
@@ -113,7 +121,6 @@ export function ConflictResolutionCenterPage() {
     Boolean(resolutionChoices[conflict.id])).length
   const allResolved = conflicts.every((conflict) => Boolean(resolutionChoices[conflict.id]))
 
-  const revisions = revisionsQuery.data?.revisions ?? []
   const documentTitle = documentQuery.data?.document.title ?? 'Document'
   const previewReady = Boolean(baseRevisionId && userARevisionId && userBRevisionId)
   const errorMessage = previewMutation.isError
@@ -194,21 +201,21 @@ export function ConflictResolutionCenterPage() {
 
       <section className="conflict-source-controls">
         <label>Common base
-          <select value={baseRevisionId} onChange={(event) => setBaseRevisionId(event.target.value)}>
+          <select value={baseRevisionId} onChange={(event) => setBaseRevisionOverride(event.target.value)}>
             {revisions.map((revision) => (
               <option key={revision.id} value={revision.id}>Revision {revision.revision}</option>
             ))}
           </select>
         </label>
         <label>User A
-          <select value={userARevisionId} onChange={(event) => setUserARevisionId(event.target.value)}>
+          <select value={userARevisionId} onChange={(event) => setUserARevisionOverride(event.target.value)}>
             {revisions.map((revision) => (
               <option key={revision.id} value={revision.id}>Revision {revision.revision}</option>
             ))}
           </select>
         </label>
         <label>User B
-          <select value={userBRevisionId} onChange={(event) => setUserBRevisionId(event.target.value)}>
+          <select value={userBRevisionId} onChange={(event) => setUserBRevisionOverride(event.target.value)}>
             {revisions.map((revision) => (
               <option key={revision.id} value={revision.id}>Revision {revision.revision}</option>
             ))}

@@ -27,6 +27,7 @@ interface MergeContext {
   conflicts: DocumentConflict[]
   resolutions: Map<string, unknown>
   conflictById: Map<string, DocumentConflict>
+  baseMap: Map<string, FlatNode>
   aMap: Map<string, FlatNode>
   bMap: Map<string, FlatNode>
 }
@@ -138,6 +139,7 @@ function selectedResolution(
 function buildContext(
   conflicts: DocumentConflict[],
   resolutions: MergeResolution[],
+  baseMap: Map<string, FlatNode>,
   aMap: Map<string, FlatNode>,
   bMap: Map<string, FlatNode>,
 ): MergeContext {
@@ -147,7 +149,7 @@ function buildContext(
     const conflict = conflictById.get(resolution.conflictId)
     if (conflict) resolutionMap.set(conflict.id, selectedResolution(conflict, resolution))
   })
-  return { conflicts, resolutions: resolutionMap, conflictById, aMap, bMap }
+  return { conflicts, resolutions: resolutionMap, conflictById, baseMap, aMap, bMap }
 }
 
 function conflictFor(
@@ -170,10 +172,23 @@ function sanitizeMovedChildren(
     const childId = nodeId(child)
     if (!childId) return true
     const moveConflict = conflictFor(context, childId, 'move')
-    if (!moveConflict) return true
-    if (!context.resolutions.has(moveConflict.id)) return false
-    const selected = context.resolutions.get(moveConflict.id) as { parentId?: string }
-    return selected.parentId === parentId
+    if (moveConflict) {
+      if (!context.resolutions.has(moveConflict.id)) return false
+      const selected = context.resolutions.get(moveConflict.id) as { parentId?: string }
+      return selected.parentId === parentId
+    }
+    const deleteConflict = conflictFor(context, childId, 'delete-update')
+    if (!deleteConflict) return true
+    if (!context.resolutions.has(deleteConflict.id)) return false
+    const selected = context.resolutions.get(deleteConflict.id)
+    if (!isRecord(selected)) return false
+    const aEntry = context.aMap.get(childId)
+    const bEntry = context.bMap.get(childId)
+    const selectedA = aEntry && JSON.stringify(aEntry.node) === JSON.stringify(selected)
+    const selectedB = bEntry && JSON.stringify(bEntry.node) === JSON.stringify(selected)
+    if (selectedA) return aEntry.parentId === parentId
+    if (selectedB) return bEntry.parentId === parentId
+    return true
   })
   return result
 }
@@ -263,6 +278,17 @@ function mergeNode(
       if (conflict) {
         const resolved = context.resolutions.get(conflict.id)
         if (resolved !== undefined) {
+          if (isRecord(resolved) && id) {
+            const baseEntry = context.baseMap.get(id)
+            const aEntry = context.aMap.get(id)
+            const bEntry = context.bMap.get(id)
+            const selectedA = aEntry && JSON.stringify(aEntry.node) === JSON.stringify(resolved)
+            const selectedB = bEntry && JSON.stringify(bEntry.node) === JSON.stringify(resolved)
+            if (baseEntry && ((aEntry && selectedA && aEntry.parentId !== baseEntry.parentId)
+              || (bEntry && selectedB && bEntry.parentId !== baseEntry.parentId))) {
+              return null
+            }
+          }
           return resolved === null ? null : clone(resolved as Record<string, unknown>)
         }
         return clone(base)
@@ -457,6 +483,7 @@ export function mergeDocumentJson(
   const context = buildContext(
     detection.conflicts,
     resolutions,
+    stableNodeMap(base),
     stableNodeMap(a),
     stableNodeMap(b),
   )
