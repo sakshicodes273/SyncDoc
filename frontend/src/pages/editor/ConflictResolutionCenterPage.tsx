@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link as RouterLink, useOutletContext, useParams } from 'react-router-dom'
 import type { DashboardOutletContext } from '../../components/layout/DashboardLayout'
 import {
-  ApiError,
   documentApi,
   mergeApi,
   revisionApi,
