@@ -27,6 +27,8 @@ interface MergeContext {
   conflicts: DocumentConflict[]
   resolutions: Map<string, unknown>
   conflictById: Map<string, DocumentConflict>
+  aMap: Map<string, FlatNode>
+  bMap: Map<string, FlatNode>
 }
 
 const stableBlockTypes = new Set([
@@ -136,6 +138,8 @@ function selectedResolution(
 function buildContext(
   conflicts: DocumentConflict[],
   resolutions: MergeResolution[],
+  aMap: Map<string, FlatNode>,
+  bMap: Map<string, FlatNode>,
 ): MergeContext {
   const conflictById = new Map(conflicts.map((conflict) => [conflict.id, conflict]))
   const resolutionMap = new Map<string, unknown>()
@@ -143,7 +147,7 @@ function buildContext(
     const conflict = conflictById.get(resolution.conflictId)
     if (conflict) resolutionMap.set(conflict.id, selectedResolution(conflict, resolution))
   })
-  return { conflicts, resolutions: resolutionMap, conflictById }
+  return { conflicts, resolutions: resolutionMap, conflictById, aMap, bMap }
 }
 
 function conflictFor(
@@ -152,6 +156,26 @@ function conflictFor(
   type: DocumentConflict['conflictType'],
 ): DocumentConflict | undefined {
   return context.conflictById.get(`${nodeIdValue}:${type}`)
+}
+
+function sanitizeMovedChildren(
+  node: Record<string, unknown>,
+  context: MergeContext,
+): Record<string, unknown> {
+  const result = clone(node)
+  if (!Array.isArray(result.content)) return result
+  const parentId = nodeId(result)
+  result.content = result.content.filter((child) => {
+    if (!isRecord(child)) return true
+    const childId = nodeId(child)
+    if (!childId) return true
+    const moveConflict = conflictFor(context, childId, 'move')
+    if (!moveConflict) return true
+    if (!context.resolutions.has(moveConflict.id)) return false
+    const selected = context.resolutions.get(moveConflict.id) as { parentId?: string }
+    return selected.parentId === parentId
+  })
+  return result
 }
 
 function mergeAttrs(
@@ -199,14 +223,33 @@ function mergeNode(
   const id = base ? nodeId(base) : a ? nodeId(a) : b ? nodeId(b) : undefined
   if (!base) {
     if (!a && !b) return null
-    if (a && !b) return clone(a)
-    if (!a && b) return clone(b)
-    if (a && b && JSON.stringify(a) === JSON.stringify(b)) return clone(a)
+    if (id) {
+      const moveConflict = conflictFor(context, id, 'move')
+      if (moveConflict && context.resolutions.has(moveConflict.id)) {
+        const selected = context.resolutions.get(moveConflict.id) as { parentId?: string }
+        const aEntry = context.aMap.get(id)
+        const bEntry = context.bMap.get(id)
+        if (aEntry && aEntry.parentId === selected.parentId) {
+          return sanitizeMovedChildren(aEntry.node, context)
+        }
+        if (bEntry && bEntry.parentId === selected.parentId) {
+          return sanitizeMovedChildren(bEntry.node, context)
+        }
+        return null
+      }
+    }
+    if (a && !b) return sanitizeMovedChildren(a, context)
+    if (!a && b) return sanitizeMovedChildren(b, context)
+    if (a && b && JSON.stringify(a) === JSON.stringify(b)) {
+      return sanitizeMovedChildren(a, context)
+    }
     if (id) {
       const conflict = conflictFor(context, id, 'inserted-node')
       const resolved = conflict ? context.resolutions.get(conflict.id) : undefined
       if (conflict && resolved !== undefined) {
-        return resolved === null ? null : clone(resolved as Record<string, unknown>)
+        return resolved === null
+          ? null
+          : sanitizeMovedChildren(resolved as Record<string, unknown>, context)
       }
     }
     return null
@@ -245,7 +288,8 @@ function mergeNode(
     if (attrConflict && context.resolutions.has(attrConflict.id)) {
       const selected = context.resolutions.get(attrConflict.id)
       if (isRecord(selected)) {
-        result.attrs = { ...selected, id: idValue }
+        const merged = mergeAttrs(base, a, b)
+        result.attrs = { ...merged, ...selected, id: idValue }
       }
     } else {
       const attrs = mergeAttrs(base, a, b)
@@ -407,10 +451,15 @@ export function mergeDocumentJson(
   }
 
   const detection = detectDocumentConflicts(baseDocument, userADocument, userBDocument)
-  const context = buildContext(detection.conflicts, resolutions)
   const base = baseDocument as Record<string, unknown>
   const a = userADocument as Record<string, unknown>
   const b = userBDocument as Record<string, unknown>
+  const context = buildContext(
+    detection.conflicts,
+    resolutions,
+    stableNodeMap(a),
+    stableNodeMap(b),
+  )
   const merged = clone(base)
   merged.content = mergeChildList(base, a, b, context)
 

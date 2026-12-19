@@ -123,6 +123,38 @@ describe('document conflict detection and merge', () => {
     expect(resolved.document).toEqual(document(paragraph('p-1', 'Manual edit')))
   })
 
+  it('detects conflicting moves and applies a selected move without duplicates', () => {
+    const base = document({
+      type: 'blockquote',
+      attrs: { id: 'quote-1' },
+      content: [paragraph('p-1', 'Move')],
+    })
+    const a = document({
+      type: 'blockquote',
+      attrs: { id: 'quote-2' },
+      content: [paragraph('p-1', 'Move')],
+    })
+    const b = document({
+      type: 'blockquote',
+      attrs: { id: 'quote-3' },
+      content: [paragraph('p-1', 'Move')],
+    })
+
+    const unresolved = mergeDocumentJson(base, a, b)
+    const resolved = mergeDocumentJson(base, a, b, [{
+      conflictId: 'p-1:move',
+      choice: 'userA',
+    }])
+
+    expect(unresolved.conflicts).toContainEqual(expect.objectContaining({
+      nodeId: 'p-1',
+      conflictType: 'move',
+    }))
+    expect(resolved.hasUnresolvedConflicts).toBe(false)
+    const ids = JSON.stringify(resolved.document).match(/"id":"p-1"/g) ?? []
+    expect(ids).toHaveLength(1)
+  })
+
   it('validates all three inputs', () => {
     expect(() => detectDocumentConflicts(
       { type: 'paragraph' },
