@@ -104,7 +104,10 @@ export function ConflictResolutionCenterPage() {
     },
   })
 
-  const conflicts = previewMutation.data?.conflicts ?? []
+  const conflicts = useMemo(
+    () => previewMutation.data?.conflicts ?? [],
+    [previewMutation.data?.conflicts],
+  )
   const activeConflict = conflicts[activeIndex]
   const resolvedCount = conflicts.filter((conflict) =>
     Boolean(resolutionChoices[conflict.id])).length

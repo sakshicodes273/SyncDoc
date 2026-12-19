@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Types } from 'mongoose'
 
 const mocks = vi.hoisted(() => ({
   documentFindOneAndUpdate: vi.fn(),
@@ -23,9 +24,9 @@ vi.mock('../models/Document.js', () => ({
 
 import { saveDocumentWithRevision } from './document-revision-write.js'
 
-const documentId = { toString: () => 'document-id' }
-const workspaceId = { toString: () => 'workspace-id' }
-const updatedBy = { toString: () => 'user-id' }
+const documentId = { toString: () => 'document-id' } as unknown as Types.ObjectId
+const workspaceId = { toString: () => 'workspace-id' } as unknown as Types.ObjectId
+const updatedBy = { toString: () => 'user-id' } as unknown as Types.ObjectId
 
 function input(reason: 'content-update' | 'restore' = 'content-update') {
   return {
