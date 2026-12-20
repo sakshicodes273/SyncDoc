@@ -1,5 +1,9 @@
-import 'dotenv/config'
+import { config } from 'dotenv'
 import { z } from 'zod'
+
+if (process.env.NODE_ENV !== 'test') {
+  config()
+}
 
 const environmentSchema = z.object({
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),

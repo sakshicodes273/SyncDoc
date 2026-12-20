@@ -3,3 +3,4 @@ if (!process.env.JWT_SECRET) {
 }
 
 process.env.NODE_ENV = 'test'
+delete process.env.MONGODB_URI

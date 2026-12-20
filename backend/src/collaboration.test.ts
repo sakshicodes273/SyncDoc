@@ -303,15 +303,22 @@ describe('Socket.IO collaboration', () => {
     const joined = await joinDocument(client)
     const ydoc = new Y.Doc()
     Y.applyUpdate(ydoc, Uint8Array.from(joined.sync!.state))
+    const fragment = ydoc.getXmlFragment('default')
+    fragment.delete(0, fragment.length)
+    const paragraph = new Y.XmlElement('paragraph')
+    const text = new Y.XmlText()
+    text.insert(0, 'Persisted collaborative edit')
+    paragraph.insert(0, [text])
+    fragment.insert(0, [paragraph])
     const update = Y.encodeStateAsUpdate(ydoc)
+    const persisted = waitForEvent<{ revision: number }>(client, 'document:persisted')
     client.emit('document:change', {
       documentId,
       update: Array.from(update),
       version: joined.sync!.version,
     })
 
-    const persisted = await waitForEvent<{ revision: number }>(client, 'document:persisted')
-    expect(persisted.revision).toBe(2)
+    expect((await persisted).revision).toBe(2)
     expect(saveDocumentWithRevision).toHaveBeenCalled()
     ydoc.destroy()
   })
