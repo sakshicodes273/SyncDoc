@@ -80,7 +80,7 @@ export function setSessionCookie(response: Parameters<RequestHandler>[1], token:
     secure: env.NODE_ENV === 'production',
     sameSite: 'strict',
     maxAge: env.JWT_EXPIRES_IN_SECONDS * 1000,
-    path: '/api',
+    path: '/',
   })
 }
 
@@ -89,6 +89,6 @@ export function clearSessionCookie(response: Parameters<RequestHandler>[1]): voi
     httpOnly: true,
     secure: env.NODE_ENV === 'production',
     sameSite: 'strict',
-    path: '/api',
+    path: '/',
   })
 }
