@@ -1,4 +1,6 @@
 import CharacterCount from '@tiptap/extension-character-count'
+import Collaboration from '@tiptap/extension-collaboration'
+import CollaborationCursor from '@tiptap/extension-collaboration-cursor'
 import Color from '@tiptap/extension-color'
 import Highlight from '@tiptap/extension-highlight'
 import Image from '@tiptap/extension-image'
@@ -17,6 +19,11 @@ import { ArrowLeft, ChevronDown, Download, GitCompareArrows, History, MoreHorizo
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link as RouterLink, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { EditorToolbar } from '../../components/editor/EditorToolbar'
+import {
+  CollaborationPanel,
+  CollaboratorAvatarGroup,
+  ConnectionIndicator,
+} from '../../components/editor/CollaborationPanel'
 import { NodeIdentity } from '../../components/editor/NodeIdentity'
 import { RevisionHistoryPanel } from '../../components/editor/RevisionHistoryPanel'
 import type { DashboardOutletContext } from '../../components/layout/DashboardLayout'
@@ -32,6 +39,7 @@ import {
   validateDocumentJson,
   type DocumentNode,
 } from '../../lib/document-json'
+import { useCollaboration } from '../../lib/useCollaboration'
 
 type SaveStatus = 'unsaved' | 'saving' | 'saved' | 'failed' | 'stale'
 
@@ -43,12 +51,28 @@ function formatSavedTime(value?: string): string {
   }).format(new Date(value))}`
 }
 
+function colorForUser(userId: string): string {
+  const palette = ['#4263eb', '#9b51e0', '#d97706', '#059669', '#db2777', '#0284c7']
+  let hash = 0
+  for (let index = 0; index < userId.length; index += 1) {
+    hash = ((hash << 5) - hash + userId.charCodeAt(index)) | 0
+  }
+  return palette[Math.abs(hash) % palette.length] ?? palette[0]!
+}
+
 export function DocumentEditorPage() {
   const { documentId } = useParams<{ documentId?: string }>()
-  const { currentWorkspace } = useOutletContext<DashboardOutletContext>()
+  const { user, currentWorkspace } = useOutletContext<DashboardOutletContext>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const workspaceId = currentWorkspace?.id
+  const collaboration = useCollaboration({
+    workspaceId,
+    documentId,
+    userId: user.id,
+    userName: user.fullName,
+  })
+  const provider = collaboration.provider
   const [title, setTitle] = useState('Untitled document')
   const [draft, setDraft] = useState<DocumentNode>(emptyDocumentJson())
   const [dirty, setDirty] = useState(false)
@@ -87,7 +111,19 @@ export function DocumentEditorPage() {
     Image.configure({ allowBase64: true }),
     CharacterCount,
     NodeIdentity,
-  ], [])
+    ...(provider
+      ? [
+          Collaboration.configure({ document: provider.ydoc }),
+          CollaborationCursor.configure({
+            provider,
+            user: {
+              name: user.fullName,
+              color: colorForUser(user.id),
+            },
+          }),
+        ]
+      : []),
+  ], [provider, user.fullName, user.id])
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -110,6 +146,7 @@ export function DocumentEditorPage() {
       dirtyRef.current = true
       setDirty(true)
       setSaveStatus('unsaved')
+      provider?.updatePresence('editing')
     },
   }, [extensions])
 
@@ -139,12 +176,14 @@ export function DocumentEditorPage() {
   useEffect(() => {
     if (!editor || !documentQuery.data || initializedRef.current) return
     const record = documentQuery.data.document
-    const normalized = normalizeDocumentJson(record.content)
-    loadingRef.current = true
-    editor.commands.setContent(normalized)
-    loadingRef.current = false
-    draftRef.current = normalized
-    setDraft(normalized)
+    if (!provider) {
+      const normalized = normalizeDocumentJson(record.content)
+      loadingRef.current = true
+      editor.commands.setContent(normalized)
+      loadingRef.current = false
+      draftRef.current = normalized
+      setDraft(normalized)
+    }
     titleRef.current = record.title
     setTitle(record.title)
     revisionRef.current = record.revision
@@ -152,10 +191,51 @@ export function DocumentEditorPage() {
     setLastSaved(record.updatedAt)
     setSaveStatus('saved')
     initializedRef.current = true
-  }, [documentQuery.data, editor])
+  }, [documentQuery.data, editor, provider])
+
+  useEffect(() => {
+    if (!provider) return
+    const unsubscribeSyncStart = provider.onSyncStart(() => {
+      loadingRef.current = true
+    })
+    const unsubscribeSync = provider.onSync((payload) => {
+      loadingRef.current = false
+      revisionRef.current = payload.revision
+      setRevision(payload.revision)
+      setLastSaved(payload.updatedAt)
+      dirtyRef.current = false
+      setDirty(false)
+      setSaveStatus('saved')
+    })
+    const unsubscribePersisted = provider.onPersisted((payload) => {
+      revisionRef.current = payload.revision
+      setRevision(payload.revision)
+      setLastSaved(payload.updatedAt)
+      dirtyRef.current = false
+      setDirty(false)
+      setSaveStatus('saved')
+    })
+    return () => {
+      unsubscribeSyncStart()
+      unsubscribeSync()
+      unsubscribePersisted()
+    }
+  }, [provider])
+
+  useEffect(() => {
+    if (!editor || !provider) return
+    const handleFocus = () => provider.updatePresence('editing')
+    const handleBlur = () => provider.updatePresence('viewing')
+    editor.on('focus', handleFocus)
+    editor.on('blur', handleBlur)
+    return () => {
+      editor.off('focus', handleFocus)
+      editor.off('blur', handleBlur)
+    }
+  }, [editor, provider])
 
   const saveDraft = useCallback(async () => {
-    if (!workspaceId || !documentId || savingRef.current || !dirtyRef.current) return
+    if (provider || !workspaceId || !documentId || savingRef.current || !dirtyRef.current) return
     savingRef.current = true
     setSaveStatus('saving')
     setSaveError('')
@@ -196,13 +276,13 @@ export function DocumentEditorPage() {
     } finally {
       savingRef.current = false
     }
-  }, [documentId, queryClient, workspaceId])
+  }, [documentId, provider, queryClient, workspaceId])
 
   useEffect(() => {
-    if (!dirty || saveStatus === 'saving') return
+    if (provider || !dirty || saveStatus === 'saving') return
     const timer = window.setTimeout(() => void saveDraft(), 900)
     return () => window.clearTimeout(timer)
-  }, [dirty, draft, saveDraft, saveStatus, title])
+  }, [dirty, draft, provider, saveDraft, saveStatus, title])
 
   function handleTitleChange(value: string) {
     titleRef.current = value
@@ -307,6 +387,11 @@ export function DocumentEditorPage() {
           aria-label="Document title"
           onChange={(event) => handleTitleChange(event.target.value)}
         />
+        <CollaboratorAvatarGroup
+          presence={collaboration.presence}
+          currentUserId={user.id}
+        />
+        <ConnectionIndicator status={collaboration.status} />
         <div className={`save-state save-state-${saveStatus}`} role="status">
           <span className="save-state-dot" />
           <span>{statusLabel}</span>
@@ -361,8 +446,18 @@ export function DocumentEditorPage() {
       )}
 
       <main className="editor-canvas">
-        <div className="editor-page-sheet">
-          <EditorContent editor={editor} />
+        <div className="editor-layout">
+          <div className="editor-page-sheet">
+            <EditorContent editor={editor} />
+          </div>
+          <CollaborationPanel
+            presence={collaboration.presence}
+            currentUserId={user.id}
+            documentTitle={title}
+            status={collaboration.status}
+            error={collaboration.error}
+            onClearError={collaboration.clearError}
+          />
         </div>
       </main>
 
