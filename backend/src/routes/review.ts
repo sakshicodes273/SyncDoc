@@ -215,7 +215,11 @@ reviewRouter.get(
   '/documents/:documentId/comments',
   async (request, response, next) => {
     try {
-      const documentId = request.params.documentId
+      const documentId = stringParam(request.params.documentId)
+      if (!documentId) {
+        response.status(404).json({ error: { message: 'Document not found.' } })
+        return
+      }
       if (!Types.ObjectId.isValid(documentId)) {
         response.status(404).json({ error: { message: 'Document not found.' } })
         return
@@ -268,7 +272,11 @@ reviewRouter.post(
   '/documents/:documentId/comments',
   async (request, response, next) => {
     try {
-      const documentId = request.params.documentId
+      const documentId = stringParam(request.params.documentId)
+      if (!documentId) {
+        response.status(404).json({ error: { message: 'Document not found.' } })
+        return
+      }
       if (!Types.ObjectId.isValid(documentId)) {
         response.status(404).json({ error: { message: 'Document not found.' } })
         return
@@ -530,7 +538,11 @@ reviewRouter.post(
   validateBody(suggestionSchema),
   async (request, response, next) => {
     try {
-      const documentId = request.params.documentId
+      const documentId = stringParam(request.params.documentId)
+      if (!documentId) {
+        response.status(404).json({ error: { message: 'Document not found.' } })
+        return
+      }
       if (!Types.ObjectId.isValid(documentId)) {
         response.status(404).json({ error: { message: 'Document not found.' } })
         return
