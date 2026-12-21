@@ -43,6 +43,59 @@ export interface DocumentRevisionRecord {
     reason: 'content-update' | 'restore'
     changeSummary?: string
   }
+
+  export interface CommentAnchor {
+    nodeId: string
+    from: number
+    to: number
+    text: string
+    documentRevision: number
+  }
+
+  export interface CommentRecord {
+    id: string
+    documentId: string
+    workspaceId: string
+    authorId: string
+    authorName: string
+    content: string
+    anchor?: CommentAnchor
+    parentCommentId?: string
+    mentions: string[]
+    status: 'OPEN' | 'RESOLVED'
+    createdAt: string
+    updatedAt: string
+    replies: CommentRecord[]
+  }
+
+  export interface SuggestionRecord {
+    id: string
+    documentId: string
+    workspaceId: string
+    authorId: string
+    anchor: { nodeId: string; documentRevision: number }
+    originalContent: string
+    proposedContent: string
+    status: 'PENDING' | 'ACCEPTED' | 'REJECTED'
+    reviewedBy?: string
+    reviewedAt?: string
+    createdAt: string
+    updatedAt: string
+  }
+
+  export interface NotificationRecord {
+    id: string
+    recipientId: string
+    actorId: string
+    workspaceId: string
+    documentId: string
+    commentId?: string
+    suggestionId?: string
+    type: 'COMMENT_ADDED' | 'COMMENT_REPLY' | 'USER_MENTIONED'
+      | 'SUGGESTION_CREATED' | 'SUGGESTION_ACCEPTED' | 'SUGGESTION_REJECTED'
+    readAt?: string
+    createdAt: string
+  }
   createdAt: string
 }
 
@@ -207,6 +260,73 @@ export const revisionApi = {
       `/api/documents/${documentId}/revisions/${revisionId}/restore`,
       { method: 'POST', body: JSON.stringify(input) },
     ),
+}
+
+export const reviewApi = {
+  comments: (documentId: string, status: 'OPEN' | 'RESOLVED' | 'ALL' = 'ALL') =>
+    request<{ comments: CommentRecord[] }>(
+      `/api/documents/${documentId}/comments${status === 'ALL' ? '' : `?status=${status}`}`,
+    ),
+  addComment: (
+    documentId: string,
+    input: {
+      content: string
+      anchor?: CommentAnchor
+      parentCommentId?: string
+      mentions?: string[]
+    },
+  ) => request<{ comment: CommentRecord }>(`/api/documents/${documentId}/comments`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  }),
+  editComment: (commentId: string, input: { content?: string; mentions?: string[] }) =>
+    request<{ comment: CommentRecord }>(`/api/comments/${commentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+  deleteComment: (commentId: string) =>
+    request<void>(`/api/comments/${commentId}`, { method: 'DELETE' }),
+  resolveComment: (commentId: string, status: 'OPEN' | 'RESOLVED') =>
+    request<{ comment: CommentRecord }>(`/api/comments/${commentId}/resolve`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+  suggestions: (documentId: string, status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'ALL' = 'ALL') =>
+    request<{ suggestions: SuggestionRecord[] }>(
+      `/api/documents/${documentId}/suggestions${status === 'ALL' ? '' : `?status=${status}`}`,
+    ),
+  addSuggestion: (
+    documentId: string,
+    input: {
+      anchor: { nodeId: string; documentRevision: number }
+      originalContent: string
+      proposedContent: string
+      expectedRevision: number
+    },
+  ) => request<{ suggestion: SuggestionRecord }>(`/api/documents/${documentId}/suggestions`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  }),
+  acceptSuggestion: (suggestionId: string) =>
+    request<{ suggestion: SuggestionRecord }>(`/api/suggestions/${suggestionId}/accept`, {
+      method: 'PATCH',
+    }),
+  rejectSuggestion: (suggestionId: string) =>
+    request<{ suggestion: SuggestionRecord }>(`/api/suggestions/${suggestionId}/reject`, {
+      method: 'PATCH',
+    }),
+  searchMembers: (workspaceId: string, query: string) =>
+    request<{ members: Array<{ id: string; fullName: string; email: string }> }>(
+      `/api/workspaces/${workspaceId}/members/search?q=${encodeURIComponent(query)}`,
+    ),
+  notifications: () =>
+    request<{ notifications: NotificationRecord[]; unreadCount: number }>('/api/notifications'),
+  markNotificationRead: (notificationId: string) =>
+    request<{ notification: NotificationRecord }>(`/api/notifications/${notificationId}/read`, {
+      method: 'PATCH',
+    }),
+  markAllNotificationsRead: () =>
+    request<{ unreadCount: number }>('/api/notifications/read-all', { method: 'PATCH' }),
 }
 
 export const mergeApi = {

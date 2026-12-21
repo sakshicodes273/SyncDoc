@@ -42,6 +42,22 @@ export interface DocumentJoinResponse {
   error?: CollaborationError
 }
 
+export interface ReviewUpdatePayload {
+  workspaceId: string
+  documentId: string
+  type: 'comment-added' | 'comment-updated' | 'comment-deleted' | 'comment-resolved'
+    | 'suggestion-added' | 'suggestion-reviewed'
+  entityId?: string
+}
+
+export interface NotificationPayload {
+  notificationId: string
+  type: string
+  documentId: string
+  commentId?: string
+  suggestionId?: string
+}
+
 interface ServerToClientEvents {
   'document:sync': (payload: DocumentSyncPayload) => void
   'document:change': (payload: {
@@ -70,6 +86,8 @@ interface ServerToClientEvents {
     }
   }) => void
   'collaboration:error': (payload: CollaborationError) => void
+  'review:update': (payload: ReviewUpdatePayload) => void
+  'notification:new': (payload: NotificationPayload) => void
 }
 
 interface ClientToServerEvents {
@@ -194,6 +212,8 @@ export class SocketCollaborationProvider {
     updatedAt: string
   }) => void>()
   private readonly errorListeners = new Set<(error: CollaborationError) => void>()
+  private readonly reviewListeners = new Set<(payload: ReviewUpdatePayload) => void>()
+  private readonly notificationListeners = new Set<(payload: NotificationPayload) => void>()
 
   constructor(options: CollaborationProviderOptions) {
     this.documentId = options.documentId
@@ -294,6 +314,16 @@ export class SocketCollaborationProvider {
     return () => this.errorListeners.delete(listener)
   }
 
+  onReviewUpdate(listener: (payload: ReviewUpdatePayload) => void): () => void {
+    this.reviewListeners.add(listener)
+    return () => this.reviewListeners.delete(listener)
+  }
+
+  onNotification(listener: (payload: NotificationPayload) => void): () => void {
+    this.notificationListeners.add(listener)
+    return () => this.notificationListeners.delete(listener)
+  }
+
   private bindSocketListeners(): void {
     this.socket.on('connect', () => {
       this.setStatus('connecting')
@@ -334,6 +364,13 @@ export class SocketCollaborationProvider {
       })
     })
     this.socket.on('collaboration:error', (payload) => this.emitError(payload))
+    this.socket.on('review:update', (payload) => {
+      if (payload.documentId !== this.documentId) return
+      this.reviewListeners.forEach((listener) => listener(payload))
+    })
+    this.socket.on('notification:new', (payload) => {
+      this.notificationListeners.forEach((listener) => listener(payload))
+    })
   }
 
   private join(): void {
