@@ -68,6 +68,20 @@ export interface ServerToClientEvents {
     }
   }) => void
   'collaboration:error': (payload: CollaborationErrorPayload) => void
+  'review:update': (payload: {
+    workspaceId: string
+    documentId: string
+    type: 'comment-added' | 'comment-updated' | 'comment-deleted' | 'comment-resolved'
+      | 'suggestion-added' | 'suggestion-reviewed'
+    entityId?: string
+  }) => void
+  'notification:new': (payload: {
+    notificationId: string
+    type: string
+    documentId: string
+    commentId?: string
+    suggestionId?: string
+  }) => void
 }
 
 export interface ClientToServerEvents {

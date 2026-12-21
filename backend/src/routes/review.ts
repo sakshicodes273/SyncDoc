@@ -107,9 +107,10 @@ function notificationResponse(notification: NotificationRecord & { id: string })
     createdAt: notification.createdAt,
   }
 
-  function stringParam(value: string | string[] | undefined): string | undefined {
-    return typeof value === 'string' ? value : undefined
-  }
+}
+
+function stringParam(value: string | string[] | undefined): string | undefined {
+  return typeof value === 'string' ? value : undefined
 }
 
 async function authorizedMentionIds(workspaceId: string, ids: string[]): Promise<Types.ObjectId[]> {

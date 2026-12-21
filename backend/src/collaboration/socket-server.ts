@@ -27,6 +27,7 @@ import {
   type PresenceUser,
   type ServerToClientEvents,
 } from './events.js'
+import { reviewEvents } from './review-events.js'
 import { collaborationSchema } from './schema.js'
 
 type CollaborationSocket = Socket<
@@ -124,6 +125,10 @@ function roomName(documentId: string): string {
   return `document:${documentId}`
 }
 
+function userRoomName(userId: string): string {
+  return `user:${userId}`
+}
+
 function errorPayload(
   code: CollaborationErrorPayload['code'],
   message: string,
@@ -186,6 +191,25 @@ export function attachCollaborationServer(httpServer: HttpServer): Server<
 
   const documentStates = new Map<string, CollaborationDocumentState>()
   const presenceByDocument = new Map<string, Map<string, PresenceUser>>()
+
+  const onReview = (payload: Parameters<typeof reviewEvents.review>[0]) => {
+    io.to(roomName(payload.documentId)).emit('review:update', payload)
+  }
+  const onNotification = (payload: Parameters<typeof reviewEvents.notification>[0]) => {
+    io.to(userRoomName(payload.recipientId)).emit('notification:new', {
+      notificationId: payload.notificationId,
+      type: payload.type,
+      documentId: payload.documentId,
+      commentId: payload.commentId,
+      suggestionId: payload.suggestionId,
+    })
+  }
+  reviewEvents.on('review', onReview)
+  reviewEvents.on('notification', onNotification)
+  io.on('close', () => {
+    reviewEvents.off('review', onReview)
+    reviewEvents.off('notification', onNotification)
+  })
 
   io.use(async (socket, next) => {
     const cookies = parseCookies(socket.handshake.headers.cookie)
@@ -417,6 +441,9 @@ export function attachCollaborationServer(httpServer: HttpServer): Server<
   }
 
   io.on('connection', (socket: CollaborationSocket) => {
+    if (socket.data.authUser) {
+      socket.join(userRoomName(socket.data.authUser.id))
+    }
     socket.on('document:join', async (payload, acknowledge) => {
       const parsed = joinPayloadSchema.safeParse(payload)
       if (!parsed.success) {
