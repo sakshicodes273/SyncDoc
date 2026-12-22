@@ -2,6 +2,7 @@ import { compare, hash } from 'bcryptjs'
 import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import jwt from 'jsonwebtoken'
+import { Types } from 'mongoose'
 import { z } from 'zod'
 import { env } from '../config/env.js'
 import { authenticate, clearSessionCookie, issueSessionToken, sessionCookieName, setSessionCookie } from '../middleware/authenticate.js'
@@ -68,7 +69,7 @@ authRouter.post('/register', registrationLimiter, validateBody(registerSchema), 
 
     setSessionCookie(response, issueSessionToken(user.id, user.authVersion))
     await recordAudit({
-      actorId: user._id,
+      actorId: new Types.ObjectId(user.id),
       action: 'USER_REGISTERED',
       targetType: 'auth',
       metadata: {},
@@ -94,7 +95,7 @@ authRouter.post('/login', loginLimiter, validateBody(loginSchema), requireDataba
 
     setSessionCookie(response, issueSessionToken(user.id, user.authVersion))
     await recordAudit({
-      actorId: user._id,
+      actorId: new Types.ObjectId(user.id),
       action: 'USER_LOGIN',
       targetType: 'auth',
       metadata: {},

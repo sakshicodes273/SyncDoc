@@ -45,6 +45,10 @@ function workspaceResponse(workspace: WorkspaceRecord & { id: string; createdAt:
   }
 }
 
+function workspaceObjectId(workspace: HydratedDocument<WorkspaceRecord>): Types.ObjectId {
+  return workspace._id ?? new Types.ObjectId(workspace.id)
+}
+
 export const workspacesRouter = Router()
 
 workspacesRouter.use(authenticate, requireDatabase)
@@ -93,18 +97,18 @@ workspacesRouter.patch(
       await workspace.save()
       await recordActivity({
         actorId: new Types.ObjectId(request.authUser!.id),
-        workspaceId: workspace._id,
+        workspaceId: workspaceObjectId(workspace),
         resourceType: 'workspace',
-        resourceId: workspace._id,
+        resourceId: workspaceObjectId(workspace),
         action: 'WORKSPACE_SETTINGS_CHANGED',
         metadata: { previousName, previousDescription },
       })
       await recordAudit({
         actorId: new Types.ObjectId(request.authUser!.id),
-        workspaceId: workspace._id,
+        workspaceId: workspaceObjectId(workspace),
         action: 'WORKSPACE_SETTINGS_CHANGED',
         targetType: 'workspace',
-        targetId: workspace._id,
+        targetId: workspaceObjectId(workspace),
         metadata: { workspaceName: workspace.workspaceName },
       })
       response.json({ workspace: workspaceResponse(workspace) })
