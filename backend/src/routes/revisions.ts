@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { Types, type HydratedDocument } from 'mongoose'
+import mongoose, { Types, type HydratedDocument } from 'mongoose'
 import { z } from 'zod'
 import { authenticate } from '../middleware/authenticate.js'
 import { requireDatabase } from '../middleware/require-database.js'
@@ -316,19 +316,21 @@ revisionsRouter.post(
         targetId: document._id,
         metadata: { revision: updated.revision },
       })
-      const workspace = await Workspace.findById(document.workspaceId).select('members')
-      for (const member of workspace?.members ?? []) {
-        await createNotification({
-          recipientId: member.userId,
-          actorId,
-          workspaceId: document.workspaceId,
-          documentId: document._id,
-          type: 'MERGE_COMPLETED',
-          eventKey: `document:${document.id}:merge:${updated.revision}`,
-          title: 'Merge completed',
-          description: `A merge was completed in ${document.title}.`,
-          resource: { type: 'document', id: document._id },
-        })
+      if (mongoose.connection.readyState === 1 && mongoose.connection.db) {
+        const workspace = await Workspace.findById(document.workspaceId).select('members')
+        for (const member of workspace?.members ?? []) {
+          await createNotification({
+            recipientId: member.userId,
+            actorId,
+            workspaceId: document.workspaceId,
+            documentId: document._id,
+            type: 'MERGE_COMPLETED',
+            eventKey: `document:${document.id}:merge:${updated.revision}`,
+            title: 'Merge completed',
+            description: `A merge was completed in ${document.title}.`,
+            resource: { type: 'document', id: document._id },
+          })
+        }
       }
 
       const revision = await DocumentRevision.findOne({
@@ -451,19 +453,21 @@ revisionsRouter.post(
         targetId: document._id,
         metadata: { restoredRevision: selected.revision, revision: updated.revision },
       })
-      const workspace = await Workspace.findById(document.workspaceId).select('members')
-      for (const member of workspace?.members ?? []) {
-        await createNotification({
-          recipientId: member.userId,
-          actorId,
-          workspaceId: document.workspaceId,
-          documentId: document._id,
-          type: 'DOCUMENT_RESTORED',
-          eventKey: `document:${document.id}:restore:${updated.revision}`,
-          title: 'Document restored',
-          description: `${document.title} was restored to revision ${selected.revision}.`,
-          resource: { type: 'document', id: document._id },
-        })
+      if (mongoose.connection.readyState === 1 && mongoose.connection.db) {
+        const workspace = await Workspace.findById(document.workspaceId).select('members')
+        for (const member of workspace?.members ?? []) {
+          await createNotification({
+            recipientId: member.userId,
+            actorId,
+            workspaceId: document.workspaceId,
+            documentId: document._id,
+            type: 'DOCUMENT_RESTORED',
+            eventKey: `document:${document.id}:restore:${updated.revision}`,
+            title: 'Document restored',
+            description: `${document.title} was restored to revision ${selected.revision}.`,
+            resource: { type: 'document', id: document._id },
+          })
+        }
       }
 
       const revision = await DocumentRevision.findOne({
