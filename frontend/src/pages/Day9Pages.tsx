@@ -27,6 +27,12 @@ interface AuditListResponse {
   pagination: { page: number; limit: number; total: number; pageCount: number }
 }
 
+interface NotificationListResponse {
+  notifications: NotificationRecord[]
+  unreadCount: number
+  pagination: { page: number; limit: number; total: number; pageCount: number }
+}
+
 function Pagination({
   page,
   pageCount,
@@ -51,7 +57,7 @@ export function NotificationsPage() {
   const [read, setRead] = useState<'all' | 'read' | 'unread'>('all')
   const [type, setType] = useState('')
   const queryClient = useQueryClient()
-  const query = useQuery<ActivityListResponse | AuditListResponse>({
+  const query = useQuery<NotificationListResponse>({
     queryKey: ['notifications', page, read, type],
     queryFn: () => notificationApi.list({ page, limit: 20, read, type: type || undefined }),
   })
@@ -122,7 +128,7 @@ export function NotificationsPage() {
 }
 
 export function NotificationSettingsPage() {
-  const query = useQuery({
+  const query = useQuery<{ preferences: NotificationPreferences }>({
     queryKey: ['notification-preferences'],
     queryFn: notificationApi.getPreferences,
   })
@@ -174,7 +180,7 @@ export function ActivityPage({ audit = false }: { audit?: boolean }) {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const workspaceId = currentWorkspace?.id
-  const query = useQuery({
+  const query = useQuery<ActivityListResponse | AuditListResponse>({
     queryKey: [audit ? 'audit-logs' : 'activities', workspaceId, page, search, from, to],
     queryFn: () => audit
       ? auditApi.list(workspaceId!, { page, limit: 20, action: search || undefined, from: from || undefined, to: to || undefined })
