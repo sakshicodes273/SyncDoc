@@ -8,6 +8,7 @@ import { authenticate, clearSessionCookie, issueSessionToken, sessionCookieName,
 import { isDatabaseAvailable, requireDatabase } from '../middleware/require-database.js'
 import { validateBody } from '../middleware/validate-request.js'
 import { User } from '../models/User.js'
+import { recordAudit } from '../services/tracking.js'
 
 const passwordField = z.string()
   .min(8, 'Password must be at least 8 characters.')
@@ -66,6 +67,12 @@ authRouter.post('/register', registrationLimiter, validateBody(registerSchema), 
     })
 
     setSessionCookie(response, issueSessionToken(user.id, user.authVersion))
+    await recordAudit({
+      actorId: user._id,
+      action: 'USER_REGISTERED',
+      targetType: 'auth',
+      metadata: {},
+    })
     response.status(201).json({ user: safeUser(user) })
   } catch (error) {
     if (isDuplicateEmailError(error)) {
@@ -86,6 +93,12 @@ authRouter.post('/login', loginLimiter, validateBody(loginSchema), requireDataba
     }
 
     setSessionCookie(response, issueSessionToken(user.id, user.authVersion))
+    await recordAudit({
+      actorId: user._id,
+      action: 'USER_LOGIN',
+      targetType: 'auth',
+      metadata: {},
+    })
     response.status(200).json({ user: safeUser(user) })
   } catch (error) {
     next(error)

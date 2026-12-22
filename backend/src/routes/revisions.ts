@@ -10,6 +10,7 @@ import { mergeDocumentJson, type MergeResolution } from '../lib/document-merge.j
 import { saveDocumentWithRevision } from '../lib/document-revision-write.js'
 import { Document, DocumentRevision, type DocumentRecord, type DocumentRevisionRecord } from '../models/Document.js'
 import { User } from '../models/User.js'
+import { recordActivity, recordAudit } from '../services/tracking.js'
 
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -296,6 +297,23 @@ revisionsRouter.post(
         })
         return
       }
+      const actorId = new Types.ObjectId(request.authUser!.id)
+      await recordActivity({
+        actorId,
+        workspaceId: document.workspaceId,
+        resourceType: 'document',
+        resourceId: document._id,
+        action: 'MERGE_COMPLETED',
+        metadata: { revision: updated.revision },
+      })
+      await recordAudit({
+        actorId,
+        workspaceId: document.workspaceId,
+        action: 'MERGE_COMPLETED',
+        targetType: 'document',
+        targetId: document._id,
+        metadata: { revision: updated.revision },
+      })
 
       const revision = await DocumentRevision.findOne({
         documentId: document._id,
@@ -400,6 +418,23 @@ revisionsRouter.post(
         })
         return
       }
+      const actorId = new Types.ObjectId(request.authUser!.id)
+      await recordActivity({
+        actorId,
+        workspaceId: document.workspaceId,
+        resourceType: 'revision',
+        resourceId: selected._id,
+        action: 'REVISION_RESTORED',
+        metadata: { documentId: document.id, restoredRevision: selected.revision, revision: updated.revision },
+      })
+      await recordAudit({
+        actorId,
+        workspaceId: document.workspaceId,
+        action: 'DOCUMENT_RESTORED',
+        targetType: 'document',
+        targetId: document._id,
+        metadata: { restoredRevision: selected.revision, revision: updated.revision },
+      })
 
       const revision = await DocumentRevision.findOne({
         documentId: document._id,

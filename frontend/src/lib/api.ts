@@ -86,13 +86,15 @@ export interface DocumentRevisionRecord {
   export interface NotificationRecord {
     id: string
     recipientId: string
-    actorId: string
+    actorId?: string
     workspaceId: string
-    documentId: string
+    documentId?: string
     commentId?: string
     suggestionId?: string
-    type: 'COMMENT_ADDED' | 'COMMENT_REPLY' | 'USER_MENTIONED'
-      | 'SUGGESTION_CREATED' | 'SUGGESTION_ACCEPTED' | 'SUGGESTION_REJECTED'
+    type: string
+    title: string
+    description: string
+    resource?: { type: string; id?: string }
     readAt?: string
     createdAt: string
   }
@@ -327,6 +329,108 @@ export const reviewApi = {
     }),
   markAllNotificationsRead: () =>
     request<{ unreadCount: number }>('/api/notifications/read-all', { method: 'PATCH' }),
+}
+
+export interface NotificationPreferences {
+  comments: boolean
+  replies: boolean
+  mentions: boolean
+  documentUpdates: boolean
+  workspaceInvitations: boolean
+  suggestions: boolean
+  collaboration: boolean
+}
+
+export interface ActivityRecord {
+  id: string
+  actorId: string
+  workspaceId: string
+  resourceType: string
+  resourceId: string
+  action: string
+  metadata: Record<string, unknown>
+  createdAt: string
+}
+
+export interface AuditLogRecord {
+  id: string
+  actorId: string
+  workspaceId?: string
+  action: string
+  targetType: string
+  targetId?: string
+  metadata: Record<string, unknown>
+  createdAt: string
+}
+
+export const notificationApi = {
+  list: (params: { page?: number; limit?: number; type?: string; read?: 'all' | 'read' | 'unread' } = {}) => {
+    const search = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined) search.set(key, String(value))
+    })
+    return request<{
+      notifications: NotificationRecord[]
+      unreadCount: number
+      pagination: { page: number; limit: number; total: number; pageCount: number }
+    }>(`/api/notifications${search.size ? `?${search.toString()}` : ''}`)
+  },
+  unreadCount: () => request<{ unreadCount: number }>('/api/notifications/unread-count'),
+  markRead: (notificationId: string) =>
+    request<{ notification: NotificationRecord; unreadCount: number }>(`/api/notifications/${notificationId}/read`, { method: 'PATCH' }),
+  markAllRead: () =>
+    request<{ unreadCount: number }>('/api/notifications/read-all', { method: 'PATCH' }),
+  delete: (notificationId: string) =>
+    request<void>(`/api/notifications/${notificationId}`, { method: 'DELETE' }),
+  getPreferences: () =>
+    request<{ preferences: NotificationPreferences }>('/api/notifications/preferences'),
+  updatePreferences: (preferences: NotificationPreferences) =>
+    request<{ preferences: NotificationPreferences }>('/api/notifications/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(preferences),
+    }),
+}
+
+export const activityApi = {
+  workspace: (workspaceId: string, params: { page?: number; limit?: number; action?: string; from?: string; to?: string } = {}) => {
+    const search = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined) search.set(key, String(value))
+    })
+    return request<{ activities: ActivityRecord[]; pagination: { page: number; limit: number; total: number; pageCount: number } }>(
+      `/api/workspaces/${workspaceId}/activities${search.size ? `?${search.toString()}` : ''}`,
+    )
+  },
+  document: (documentId: string, params: { page?: number; limit?: number; action?: string; from?: string; to?: string } = {}) => {
+    const search = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined) search.set(key, String(value))
+    })
+    return request<{ activities: ActivityRecord[]; pagination: { page: number; limit: number; total: number; pageCount: number } }>(
+      `/api/documents/${documentId}/activities${search.size ? `?${search.toString()}` : ''}`,
+    )
+  },
+  mine: (params: { page?: number; limit?: number; action?: string; from?: string; to?: string } = {}) => {
+    const search = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined) search.set(key, String(value))
+    })
+    return request<{ activities: ActivityRecord[]; pagination: { page: number; limit: number; total: number; pageCount: number } }>(
+      `/api/activities/me${search.size ? `?${search.toString()}` : ''}`,
+    )
+  },
+}
+
+export const auditApi = {
+  list: (workspaceId: string, params: { page?: number; limit?: number; action?: string; from?: string; to?: string } = {}) => {
+    const search = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined) search.set(key, String(value))
+    })
+    return request<{ logs: AuditLogRecord[]; pagination: { page: number; limit: number; total: number; pageCount: number } }>(
+      `/api/workspaces/${workspaceId}/audit-logs${search.size ? `?${search.toString()}` : ''}`,
+    )
+  },
 }
 
 export const mergeApi = {

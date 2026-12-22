@@ -235,6 +235,23 @@ workspacesRouter.delete(
 
       workspace.members.splice(memberIndex, 1)
       await workspace.save()
+      const actorId = new Types.ObjectId(request.authUser!.id)
+      await recordActivity({
+        actorId,
+        workspaceId: workspace._id,
+        resourceType: 'member',
+        resourceId: member.userId,
+        action: 'MEMBER_REMOVED',
+        metadata: { role: member.role },
+      })
+      await recordAudit({
+        actorId,
+        workspaceId: workspace._id,
+        action: 'MEMBER_REMOVED',
+        targetType: 'member',
+        targetId: member.userId,
+        metadata: { role: member.role },
+      })
       response.status(204).end()
     } catch (error) {
       next(error)

@@ -16,6 +16,7 @@ import { roleHasWorkspacePermission } from '../middleware/require-workspace-perm
 import { Document, type DocumentRecord } from '../models/Document.js'
 import { User } from '../models/User.js'
 import { Workspace, type WorkspaceRole } from '../models/Workspace.js'
+import { Notification } from '../models/Review.js'
 import {
   type CollaborationErrorPayload,
   type CollaborationSocketData,
@@ -203,6 +204,12 @@ export function attachCollaborationServer(httpServer: HttpServer): Server<
       commentId: payload.commentId,
       suggestionId: payload.suggestionId,
     })
+    void Notification.countDocuments({
+      recipientId: payload.recipientId,
+      readAt: { $exists: false },
+    }).then((unreadCount) => {
+      io.to(userRoomName(payload.recipientId)).emit('notification:unread-count', { unreadCount })
+    }).catch(() => undefined)
   }
   reviewEvents.on('review', onReview)
   reviewEvents.on('notification', onNotification)
@@ -442,7 +449,25 @@ export function attachCollaborationServer(httpServer: HttpServer): Server<
 
   io.on('connection', (socket: CollaborationSocket) => {
     if (socket.data.authUser) {
-      socket.join(userRoomName(socket.data.authUser.id))
+      const userId = socket.data.authUser.id
+      socket.join(userRoomName(userId))
+      void Notification.find({ recipientId: userId, readAt: { $exists: false } })
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .then(async (notifications) => {
+          const unreadCount = await Notification.countDocuments({ recipientId: userId, readAt: { $exists: false } })
+          socket.emit('notification:unread-count', { unreadCount })
+          notifications.forEach((notification) => {
+            socket.emit('notification:new', {
+              notificationId: notification.id,
+              type: notification.type,
+              documentId: notification.documentId?.toString(),
+              commentId: notification.commentId?.toString(),
+              suggestionId: notification.suggestionId?.toString(),
+            })
+          })
+        })
+        .catch(() => undefined)
     }
     socket.on('document:join', async (payload, acknowledge) => {
       const parsed = joinPayloadSchema.safeParse(payload)

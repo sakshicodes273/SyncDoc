@@ -307,6 +307,14 @@ reviewRouter.post(
         parentCommentId,
         mentions,
       })
+      await recordActivity({
+        actorId: comment.authorId,
+        workspaceId: document.workspaceId,
+        resourceType: 'comment',
+        resourceId: comment._id,
+        action: parentCommentId ? 'COMMENT_REPLY' : 'COMMENT_ADDED',
+        metadata: { documentId: document.id },
+      })
       const author = request.authUser!.fullName
       const eventType = parentCommentId ? 'comment-updated' : 'comment-added'
       reviewEvents.review({
@@ -387,6 +395,22 @@ reviewRouter.patch(
         )
       }
       await loaded.comment.save()
+      await recordActivity({
+        actorId: new Types.ObjectId(request.authUser!.id),
+        workspaceId: loaded.document.workspaceId,
+        resourceType: 'comment',
+        resourceId: loaded.comment._id,
+        action: status === 'RESOLVED' ? 'COMMENT_RESOLVED' : 'COMMENT_REOPENED',
+        metadata: { documentId: loaded.document.id, status },
+      })
+      await recordAudit({
+        actorId: new Types.ObjectId(request.authUser!.id),
+        workspaceId: loaded.document.workspaceId,
+        action: status === 'RESOLVED' ? 'COMMENT_RESOLVED' : 'COMMENT_REOPENED',
+        targetType: 'comment',
+        targetId: loaded.comment._id,
+        metadata: { status },
+      })
       reviewEvents.review({
         workspaceId: loaded.document.workspaceId.toString(),
         documentId: loaded.document.id,
@@ -568,6 +592,22 @@ reviewRouter.post(
         type: 'suggestion-added',
         entityId: suggestion.id,
       })
+      await recordActivity({
+        actorId: suggestion.authorId,
+        workspaceId: document.workspaceId,
+        resourceType: 'suggestion',
+        resourceId: suggestion._id,
+        action: 'SUGGESTION_CREATED',
+        metadata: { documentId: document.id },
+      })
+      await recordAudit({
+        actorId: suggestion.authorId,
+        workspaceId: document.workspaceId,
+        action: 'SUGGESTION_CREATED',
+        targetType: 'suggestion',
+        targetId: suggestion._id,
+        metadata: {},
+      })
       await createNotification({
         recipientId: document.updatedBy,
         actorId: suggestion.authorId,
@@ -666,6 +706,22 @@ async function reviewSuggestion(
     suggestion.reviewedBy = new Types.ObjectId(request.authUser!.id)
     suggestion.reviewedAt = new Date()
     await suggestion.save()
+    await recordActivity({
+      actorId: new Types.ObjectId(request.authUser!.id),
+      workspaceId: document.workspaceId,
+      resourceType: 'suggestion',
+      resourceId: suggestion._id,
+      action: status === 'ACCEPTED' ? 'SUGGESTION_ACCEPTED' : 'SUGGESTION_REJECTED',
+      metadata: { documentId: document.id },
+    })
+    await recordAudit({
+      actorId: new Types.ObjectId(request.authUser!.id),
+      workspaceId: document.workspaceId,
+      action: status === 'ACCEPTED' ? 'SUGGESTION_ACCEPTED' : 'SUGGESTION_REJECTED',
+      targetType: 'suggestion',
+      targetId: suggestion._id,
+      metadata: { status },
+    })
     reviewEvents.review({
       workspaceId: document.workspaceId.toString(),
       documentId: document.id,

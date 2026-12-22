@@ -12,7 +12,7 @@ export interface NotificationRealtimePayload {
   recipientId: string
   notificationId: string
   type: string
-  documentId: string
+  documentId?: string
   commentId?: string
   suggestionId?: string
 }

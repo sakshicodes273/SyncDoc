@@ -78,10 +78,11 @@ export interface ServerToClientEvents {
   'notification:new': (payload: {
     notificationId: string
     type: string
-    documentId: string
+    documentId?: string
     commentId?: string
     suggestionId?: string
   }) => void
+  'notification:unread-count': (payload: { unreadCount: number }) => void
 }
 
 export interface ClientToServerEvents {
