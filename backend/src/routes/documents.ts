@@ -9,6 +9,8 @@ import { emptyDocumentJson, isDocumentJson } from '../lib/document-json.js'
 import { saveDocumentWithRevision } from '../lib/document-revision-write.js'
 import { Document, DocumentRevision } from '../models/Document.js'
 import { recordActivity, recordAudit } from '../services/tracking.js'
+import { createNotification } from '../services/notifications.js'
+import { Workspace } from '../models/Workspace.js'
 
 const documentJsonSchema = z.custom<Record<string, unknown>>(isDocumentJson, 'Invalid ProseMirror document JSON.')
 
@@ -97,6 +99,20 @@ documentsRouter.post(
         targetId: document._id,
         metadata: { title: document.title },
       })
+      const workspace = await Workspace.findById(workspaceId).select('members')
+      for (const member of workspace?.members ?? []) {
+        await createNotification({
+          recipientId: member.userId,
+          actorId: updatedBy,
+          workspaceId,
+          documentId: document._id,
+          type: 'DOCUMENT_CREATED',
+          eventKey: `document:${document.id}:created`,
+          title: 'Document created',
+          description: `${document.title} was created.`,
+          resource: { type: 'document', id: document._id },
+        })
+      }
       response.status(201).json({ document: documentResponse(document) })
     } catch (error) {
       next(error)
@@ -212,6 +228,20 @@ documentsRouter.patch(
           targetId: current._id,
           metadata: { revision: updated.revision },
         })
+        const workspace = await Workspace.findById(current.workspaceId).select('members')
+        for (const member of workspace?.members ?? []) {
+          await createNotification({
+            recipientId: member.userId,
+            actorId: updatedBy,
+            workspaceId: current.workspaceId,
+            documentId: current._id,
+            type: 'DOCUMENT_UPDATED',
+            eventKey: `document:${current.id}:updated:${updated.revision}`,
+            title: 'Document updated',
+            description: `${updated.title} was updated.`,
+            resource: { type: 'document', id: current._id },
+          })
+        }
         response.json({ document: documentResponse(updated) })
         return
       }

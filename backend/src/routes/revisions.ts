@@ -11,6 +11,8 @@ import { saveDocumentWithRevision } from '../lib/document-revision-write.js'
 import { Document, DocumentRevision, type DocumentRecord, type DocumentRevisionRecord } from '../models/Document.js'
 import { User } from '../models/User.js'
 import { recordActivity, recordAudit } from '../services/tracking.js'
+import { createNotification } from '../services/notifications.js'
+import { Workspace } from '../models/Workspace.js'
 
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -314,6 +316,20 @@ revisionsRouter.post(
         targetId: document._id,
         metadata: { revision: updated.revision },
       })
+      const workspace = await Workspace.findById(document.workspaceId).select('members')
+      for (const member of workspace?.members ?? []) {
+        await createNotification({
+          recipientId: member.userId,
+          actorId,
+          workspaceId: document.workspaceId,
+          documentId: document._id,
+          type: 'MERGE_COMPLETED',
+          eventKey: `document:${document.id}:merge:${updated.revision}`,
+          title: 'Merge completed',
+          description: `A merge was completed in ${document.title}.`,
+          resource: { type: 'document', id: document._id },
+        })
+      }
 
       const revision = await DocumentRevision.findOne({
         documentId: document._id,
@@ -435,6 +451,20 @@ revisionsRouter.post(
         targetId: document._id,
         metadata: { restoredRevision: selected.revision, revision: updated.revision },
       })
+      const workspace = await Workspace.findById(document.workspaceId).select('members')
+      for (const member of workspace?.members ?? []) {
+        await createNotification({
+          recipientId: member.userId,
+          actorId,
+          workspaceId: document.workspaceId,
+          documentId: document._id,
+          type: 'DOCUMENT_RESTORED',
+          eventKey: `document:${document.id}:restore:${updated.revision}`,
+          title: 'Document restored',
+          description: `${document.title} was restored to revision ${selected.revision}.`,
+          resource: { type: 'document', id: document._id },
+        })
+      }
 
       const revision = await DocumentRevision.findOne({
         documentId: document._id,
