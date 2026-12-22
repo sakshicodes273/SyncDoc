@@ -7,6 +7,8 @@ import { requireWorkspacePermission } from '../middleware/require-workspace-perm
 import { validateBody } from '../middleware/validate-request.js'
 import { User } from '../models/User.js'
 import { Workspace, type WorkspaceRecord } from '../models/Workspace.js'
+import { recordActivity, recordAudit } from '../services/tracking.js'
+import { createNotification } from '../services/notifications.js'
 
 const createWorkspaceSchema = z.object({
   workspaceName: z.string().trim().min(1).max(80),
@@ -85,8 +87,26 @@ workspacesRouter.patch(
   async (request, response, next) => {
     try {
       const workspace = response.locals.workspace as HydratedDocument<WorkspaceRecord>
+      const previousName = workspace.workspaceName
+      const previousDescription = workspace.description
       Object.assign(workspace, request.body)
       await workspace.save()
+      await recordActivity({
+        actorId: new Types.ObjectId(request.authUser!.id),
+        workspaceId: workspace._id,
+        resourceType: 'workspace',
+        resourceId: workspace._id,
+        action: 'WORKSPACE_SETTINGS_CHANGED',
+        metadata: { previousName, previousDescription },
+      })
+      await recordAudit({
+        actorId: new Types.ObjectId(request.authUser!.id),
+        workspaceId: workspace._id,
+        action: 'WORKSPACE_SETTINGS_CHANGED',
+        targetType: 'workspace',
+        targetId: workspace._id,
+        metadata: { workspaceName: workspace.workspaceName },
+      })
       response.json({ workspace: workspaceResponse(workspace) })
     } catch (error) {
       next(error)
@@ -120,6 +140,34 @@ workspacesRouter.post(
       }
       workspace.invitations.push(invitation)
       await workspace.save()
+      const actorId = new Types.ObjectId(request.authUser!.id)
+      await recordActivity({
+        actorId,
+        workspaceId: workspace._id,
+        resourceType: 'member',
+        resourceId: workspace._id,
+        action: 'MEMBER_INVITED',
+        metadata: { email, role },
+      })
+      await recordAudit({
+        actorId,
+        workspaceId: workspace._id,
+        action: 'MEMBER_INVITED',
+        targetType: 'member',
+        metadata: { email, role },
+      })
+      if (member) {
+        await createNotification({
+          recipientId: member._id,
+          actorId,
+          workspaceId: workspace._id,
+          type: 'MEMBER_INVITED',
+          eventKey: `invitation:${workspace.id}:${email}`,
+          title: 'Workspace invitation',
+          description: `You were invited to ${workspace.workspaceName}.`,
+          resource: { type: 'workspace', id: workspace._id },
+        })
+      }
       response.status(201).json({
         invitation: { email: invitation.email, role: invitation.role, status: 'pending', createdAt: invitation.createdAt },
       })

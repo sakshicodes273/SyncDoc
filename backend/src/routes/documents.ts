@@ -8,6 +8,7 @@ import { validateBody } from '../middleware/validate-request.js'
 import { emptyDocumentJson, isDocumentJson } from '../lib/document-json.js'
 import { saveDocumentWithRevision } from '../lib/document-revision-write.js'
 import { Document, DocumentRevision } from '../models/Document.js'
+import { recordActivity, recordAudit } from '../services/tracking.js'
 
 const documentJsonSchema = z.custom<Record<string, unknown>>(isDocumentJson, 'Invalid ProseMirror document JSON.')
 
@@ -79,6 +80,22 @@ documentsRouter.post(
         schemaVersion: 1,
         updatedBy,
         metadata: { title: document.title, reason: 'content-update' },
+      })
+      await recordActivity({
+        actorId: updatedBy,
+        workspaceId,
+        resourceType: 'document',
+        resourceId: document._id,
+        action: 'DOCUMENT_CREATED',
+        metadata: { title: document.title },
+      })
+      await recordAudit({
+        actorId: updatedBy,
+        workspaceId,
+        action: 'DOCUMENT_CREATED',
+        targetType: 'document',
+        targetId: document._id,
+        metadata: { title: document.title },
       })
       response.status(201).json({ document: documentResponse(document) })
     } catch (error) {
@@ -179,6 +196,22 @@ documentsRouter.patch(
           })
           return
         }
+        await recordActivity({
+          actorId: updatedBy,
+          workspaceId: current.workspaceId,
+          resourceType: 'document',
+          resourceId: current._id,
+          action: 'DOCUMENT_EDITED',
+          metadata: { revision: updated.revision },
+        })
+        await recordAudit({
+          actorId: updatedBy,
+          workspaceId: current.workspaceId,
+          action: 'DOCUMENT_UPDATED',
+          targetType: 'document',
+          targetId: current._id,
+          metadata: { revision: updated.revision },
+        })
         response.json({ document: documentResponse(updated) })
         return
       }
@@ -206,6 +239,22 @@ documentsRouter.patch(
         })
         return
       }
+      await recordActivity({
+        actorId: updatedBy,
+        workspaceId: current.workspaceId,
+        resourceType: 'document',
+        resourceId: current._id,
+        action: 'DOCUMENT_RENAMED',
+        metadata: { previousTitle: current.title, title: nextTitle },
+      })
+      await recordAudit({
+        actorId: updatedBy,
+        workspaceId: current.workspaceId,
+        action: 'DOCUMENT_RENAMED',
+        targetType: 'document',
+        targetId: current._id,
+        metadata: { title: nextTitle },
+      })
       response.json({ document: documentResponse(updated) })
     } catch (error) {
       next(error)

@@ -11,6 +11,9 @@ import { healthRouter } from './routes/health.js'
 import { revisionsRouter } from './routes/revisions.js'
 import { reviewRouter } from './routes/review.js'
 import { workspacesRouter } from './routes/workspaces.js'
+import { notificationsRouter } from './routes/notifications.js'
+import { activitiesRouter } from './routes/activities.js'
+import { auditRouter } from './routes/audit.js'
 
 export const app = express()
 
@@ -24,7 +27,10 @@ app.use('/api/health', healthRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/workspaces/:workspaceId/documents', documentsRouter)
 app.use('/api/documents', revisionsRouter)
+app.use('/api/notifications', notificationsRouter)
 app.use('/api', reviewRouter)
 app.use('/api/workspaces', workspacesRouter)
+app.use('/api', activitiesRouter)
+app.use('/api', auditRouter)
 app.use(notFoundHandler)
 app.use(errorHandler)

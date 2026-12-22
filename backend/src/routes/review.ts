@@ -99,12 +99,17 @@ function notificationResponse(notification: NotificationRecord & { id: string })
   return {
     id: notification.id,
     recipientId: notification.recipientId.toString(),
-    actorId: notification.actorId.toString(),
+    actorId: notification.actorId?.toString(),
     workspaceId: notification.workspaceId.toString(),
-    documentId: notification.documentId.toString(),
+    documentId: notification.documentId?.toString(),
     commentId: notification.commentId?.toString(),
     suggestionId: notification.suggestionId?.toString(),
     type: notification.type,
+    title: notification.title,
+    description: notification.description,
+    resource: notification.resource
+      ? { type: notification.resource.type, id: notification.resource.id?.toString() }
+      : undefined,
     readAt: notification.readAt,
     createdAt: notification.createdAt,
   }
