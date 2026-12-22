@@ -95,12 +95,12 @@ activitiesRouter.get(
       const page = Math.max(1, Number(request.query.page ?? 1) || 1)
       const limit = Math.min(100, Math.max(1, Number(request.query.limit ?? 20) || 20))
       const document = response.locals.document
-      const filter = {
+      const filter: any = {
         ...buildFilter(request),
         workspaceId: document.workspaceId,
         $or: [
           { resourceType: 'document', resourceId: document._id },
-          { resourceType: 'revision', resourceId: { $in: [] } },
+          { 'metadata.documentId': document.id },
         ],
       }
       const [activities, total] = await Promise.all([
