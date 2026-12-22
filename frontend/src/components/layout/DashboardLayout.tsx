@@ -64,6 +64,7 @@ const sections = [
     label: 'PREFERENCES',
     items: [
       { label: 'Notifications', path: '/workspace/notifications', icon: Bell },
+      { label: 'Notification settings', path: '/workspace/settings/notifications', icon: Settings2 },
       { label: 'Profile settings', path: '/workspace/profile', icon: UserRound },
       { label: 'Workspace settings', path: '/workspace/settings', icon: Settings2 },
     ],

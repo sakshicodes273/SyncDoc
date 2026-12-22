@@ -6,6 +6,7 @@ import { DashboardPage } from './pages/dashboard/DashboardPage'
 import { DocumentEditorPage } from './pages/editor/DocumentEditorPage'
 import { ConflictResolutionCenterPage } from './pages/editor/ConflictResolutionCenterPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
+import { ActivityPage, NotificationsPage, NotificationSettingsPage } from './pages/Day9Pages'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -30,6 +31,10 @@ export default function App() {
             <Route path="/workspace/new-document" element={<DocumentEditorPage />} />
             <Route path="/workspace/documents/:documentId" element={<DocumentEditorPage />} />
             <Route path="/workspace/documents/:documentId/conflicts" element={<ConflictResolutionCenterPage />} />
+            <Route path="/workspace/notifications" element={<NotificationsPage />} />
+            <Route path="/workspace/settings/notifications" element={<NotificationSettingsPage />} />
+            <Route path="/workspace/activity" element={<ActivityPage />} />
+            <Route path="/workspace/audit" element={<ActivityPage audit />} />
             <Route path="/workspace/:section" element={<PlaceholderPage />} />
             <Route path="*" element={<PlaceholderPage notFound />} />
           </Route>
