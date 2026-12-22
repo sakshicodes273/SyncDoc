@@ -12,6 +12,7 @@ import {
   MessageSquareText,
   Search,
   Settings2,
+  ShieldCheck,
   Sparkles,
   Star,
   Trash2,
@@ -20,9 +21,10 @@ import {
   X,
 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ApiError, authApi, authQueryKey, type AuthUser, type Workspace, workspacesQueryKey, workspaceApi } from '../../lib/api'
+import { io } from 'socket.io-client'
+import { ApiError, authApi, authQueryKey, notificationApi, type AuthUser, type Workspace, workspacesQueryKey, workspaceApi } from '../../lib/api'
 
 const sections = [
   {
@@ -53,7 +55,10 @@ const sections = [
   },
   {
     label: 'INSIGHTS',
-    items: [{ label: 'Activity', path: '/workspace/activity', icon: Activity }],
+    items: [
+      { label: 'Activity', path: '/workspace/activity', icon: Activity },
+      { label: 'Audit logs', path: '/workspace/audit', icon: ShieldCheck },
+    ],
   },
   {
     label: 'PREFERENCES',
@@ -98,6 +103,24 @@ export function DashboardLayout() {
     queryFn: workspaceApi.list,
     enabled: Boolean(authQuery.data?.user),
   })
+  const unreadQuery = useQuery({
+    queryKey: ['notifications', 'unread-count'],
+    queryFn: notificationApi.unreadCount,
+    enabled: Boolean(authQuery.data?.user),
+  })
+
+  useEffect(() => {
+    if (!authQuery.data?.user) return
+    const socket = io({ withCredentials: true })
+    socket.on('notification:unread-count', ({ unreadCount }) => {
+      queryClient.setQueryData(['notifications', 'unread-count'], { unreadCount })
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    })
+    return () => {
+      socket.off('notification:unread-count')
+      socket.disconnect()
+    }
+  }, [authQuery.data?.user, queryClient])
 
   const createWorkspace = useMutation({
     mutationFn: workspaceApi.create,
@@ -221,7 +244,8 @@ export function DashboardLayout() {
                 >
                   <Icon className="nav-icon" />
                   <span>{label}</span>
-                  {label !== 'Overview' && <span className="nav-soon">Soon</span>}
+                  {['Activity', 'Notifications', 'Audit logs'].includes(label) && <span className="nav-live">Live</span>}
+                  {!['Activity', 'Notifications', 'Audit logs'].includes(label) && label !== 'Overview' && <span className="nav-soon">Soon</span>}
                 </NavLink>
               ))}
             </div>
@@ -260,9 +284,11 @@ export function DashboardLayout() {
               <input aria-label="Search" placeholder="Search" disabled title="Search is planned for a future release" />
               <kbd>⌘ K</kbd>
             </label>
-            <button className="icon-button notification-button" type="button" aria-label="Notifications (planned)" title="Notifications are planned">
+            <button className="icon-button notification-button" type="button" aria-label="Notifications" title="Notifications" onClick={() => navigate('/workspace/notifications')}>
               <Bell size={18} />
-              <span className="notification-dot" />
+              {(unreadQuery.data?.unreadCount ?? 0) > 0 && (
+                <span className="notification-dot">{unreadQuery.data?.unreadCount}</span>
+              )}
             </button>
             <span className="topbar-user-avatar" title={user.fullName}>{initials(user.fullName)}</span>
           </div>
