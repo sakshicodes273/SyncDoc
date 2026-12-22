@@ -20,6 +20,8 @@ import {
 } from '../models/Review.js'
 import { User } from '../models/User.js'
 import { Workspace, type WorkspaceRecord, type WorkspaceRole } from '../models/Workspace.js'
+import { createNotification } from '../services/notifications.js'
+import { recordActivity, recordAudit } from '../services/tracking.js'
 
 const commentSchema = z.object({
   content: z.string().trim().min(1).max(5000),
@@ -119,35 +121,6 @@ async function authorizedMentionIds(workspaceId: string, ids: string[]): Promise
   const workspace = await Workspace.findById(workspaceId).select('members')
   const memberIds = new Set(workspace?.members.map((member) => member.userId.toString()) ?? [])
   return uniqueObjectIds(validIds.filter((id) => memberIds.has(id.toString())))
-}
-
-async function createNotification(input: {
-  recipientId: Types.ObjectId
-  actorId: Types.ObjectId
-  workspaceId: Types.ObjectId
-  documentId: Types.ObjectId
-  commentId?: Types.ObjectId
-  suggestionId?: Types.ObjectId
-  type: NotificationType
-  eventKey: string
-}): Promise<void> {
-  if (input.recipientId.toString() === input.actorId.toString()) return
-  const result = await Notification.updateOne(
-    { eventKey: input.eventKey },
-    { $setOnInsert: input },
-    { upsert: true },
-  )
-  if (result.upsertedCount !== 1) return
-  const notification = await Notification.findOne({ eventKey: input.eventKey })
-  if (!notification) return
-  reviewEvents.notification({
-    recipientId: input.recipientId.toString(),
-    notificationId: notification.id,
-    type: input.type,
-    documentId: input.documentId.toString(),
-    commentId: input.commentId?.toString(),
-    suggestionId: input.suggestionId?.toString(),
-  })
 }
 
 async function commentAuthorNames(comments: Array<CommentRecord & { id: string }>) {

@@ -9,6 +9,13 @@ export type NotificationType =
   | 'SUGGESTION_CREATED'
   | 'SUGGESTION_ACCEPTED'
   | 'SUGGESTION_REJECTED'
+  | 'DOCUMENT_CREATED'
+  | 'DOCUMENT_UPDATED'
+  | 'DOCUMENT_SHARED'
+  | 'MEMBER_INVITED'
+  | 'MEMBER_JOINED'
+  | 'DOCUMENT_RESTORED'
+  | 'MERGE_COMPLETED'
 
 export interface CommentAnchor {
   nodeId: string
@@ -52,13 +59,19 @@ export interface SuggestionRecord {
 
 export interface NotificationRecord {
   recipientId: Types.ObjectId
-  actorId: Types.ObjectId
+  actorId?: Types.ObjectId
   workspaceId: Types.ObjectId
-  documentId: Types.ObjectId
+  documentId?: Types.ObjectId
   commentId?: Types.ObjectId
   suggestionId?: Types.ObjectId
   type: NotificationType
   eventKey: string
+  title: string
+  description: string
+  resource?: {
+    type: 'document' | 'comment' | 'suggestion' | 'workspace' | 'member'
+    id?: Types.ObjectId
+  }
   readAt?: Date
   createdAt: Date
   updatedAt: Date
@@ -107,17 +120,28 @@ suggestionSchema.index({ documentId: 1, status: 1, createdAt: -1 })
 
 const notificationSchema = new Schema({
   recipientId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-  actorId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  actorId: { type: Schema.Types.ObjectId, ref: 'User' },
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true },
-  documentId: { type: Schema.Types.ObjectId, ref: 'Document', required: true },
+  documentId: { type: Schema.Types.ObjectId, ref: 'Document' },
   commentId: { type: Schema.Types.ObjectId, ref: 'Comment' },
   suggestionId: { type: Schema.Types.ObjectId, ref: 'Suggestion' },
   type: {
     type: String,
-    enum: ['COMMENT_ADDED', 'COMMENT_REPLY', 'USER_MENTIONED', 'SUGGESTION_CREATED', 'SUGGESTION_ACCEPTED', 'SUGGESTION_REJECTED'],
+    enum: [
+      'COMMENT_ADDED', 'COMMENT_REPLY', 'USER_MENTIONED', 'SUGGESTION_CREATED',
+      'SUGGESTION_ACCEPTED', 'SUGGESTION_REJECTED', 'DOCUMENT_CREATED',
+      'DOCUMENT_UPDATED', 'DOCUMENT_SHARED', 'MEMBER_INVITED', 'MEMBER_JOINED',
+      'DOCUMENT_RESTORED', 'MERGE_COMPLETED',
+    ],
     required: true,
   },
   eventKey: { type: String, required: true, maxlength: 160 },
+  title: { type: String, required: true, trim: true, maxlength: 200 },
+  description: { type: String, required: true, trim: true, maxlength: 1000 },
+  resource: {
+    type: { type: String, enum: ['document', 'comment', 'suggestion', 'workspace', 'member'] },
+    id: { type: Schema.Types.ObjectId },
+  },
   readAt: { type: Date },
 }, { timestamps: true })
 
