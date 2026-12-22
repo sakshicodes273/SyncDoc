@@ -43,6 +43,7 @@ export interface DocumentRevisionRecord {
     reason: 'content-update' | 'restore'
     changeSummary?: string
   }
+  createdAt: string
 }
 
 export interface CommentAnchor {

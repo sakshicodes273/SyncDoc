@@ -8,11 +8,23 @@ import {
   notificationApi,
   type NotificationPreferences,
   type NotificationRecord,
+  type ActivityRecord,
+  type AuditLogRecord,
 } from '../lib/api'
 import type { Workspace } from '../lib/api'
 
 interface Day9OutletContext {
   currentWorkspace?: Workspace
+}
+
+interface ActivityListResponse {
+  activities: ActivityRecord[]
+  pagination: { page: number; limit: number; total: number; pageCount: number }
+}
+
+interface AuditListResponse {
+  logs: AuditLogRecord[]
+  pagination: { page: number; limit: number; total: number; pageCount: number }
 }
 
 function Pagination({
@@ -39,7 +51,7 @@ export function NotificationsPage() {
   const [read, setRead] = useState<'all' | 'read' | 'unread'>('all')
   const [type, setType] = useState('')
   const queryClient = useQueryClient()
-  const query = useQuery({
+  const query = useQuery<ActivityListResponse | AuditListResponse>({
     queryKey: ['notifications', page, read, type],
     queryFn: () => notificationApi.list({ page, limit: 20, read, type: type || undefined }),
   })
@@ -171,8 +183,8 @@ export function ActivityPage({ audit = false }: { audit?: boolean }) {
   })
   const data = query.data
   const rows = audit
-    ? ('logs' in (data ?? {}) ? (data as { logs: Array<{ id: string; action: string; actorId: string; createdAt: string; targetType: string }> }).logs : [])
-    : ('activities' in (data ?? {}) ? (data as { activities: Array<{ id: string; action: string; actorId: string; createdAt: string; resourceType: string }> }).activities : [])
+    ? (data && 'logs' in data ? data.logs : [])
+    : (data && 'activities' in data ? data.activities : [])
   return (
     <div className="day9-page">
       <div className="day9-heading"><div><span className="auth-eyebrow">{audit ? 'SECURITY' : 'WORKSPACE'}</span><h1>{audit ? 'Audit logs' : 'Activity timeline'}</h1></div></div>
@@ -194,7 +206,7 @@ export function ActivityPage({ audit = false }: { audit?: boolean }) {
           ))}
         </div>
       )}
-      {query.isSuccess && data && 'pagination' in data && (
+      {query.isSuccess && data && (
         <Pagination page={data.pagination.page} pageCount={data.pagination.pageCount} onPage={setPage} />
       )}
     </div>
