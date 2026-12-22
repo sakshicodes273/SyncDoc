@@ -24,7 +24,6 @@ function activityResponse(activity: any) {
 }
 
 export const activitiesRouter = Router()
-activitiesRouter.use(authenticate, requireDatabase)
 
 function buildFilter(request: any) {
   const filter: Record<string, unknown> = {}
@@ -44,7 +43,7 @@ function buildFilter(request: any) {
   return filter
 }
 
-activitiesRouter.get('/activities/me', async (request, response, next) => {
+activitiesRouter.get('/activities/me', authenticate, requireDatabase, async (request, response, next) => {
   try {
     const page = Math.max(1, Number(request.query.page ?? 1) || 1)
     const limit = Math.min(100, Math.max(1, Number(request.query.limit ?? 20) || 20))
@@ -64,6 +63,8 @@ activitiesRouter.get('/activities/me', async (request, response, next) => {
 
 activitiesRouter.get(
   '/workspaces/:workspaceId/activities',
+  authenticate,
+  requireDatabase,
   requireWorkspacePermission('workspace:read'),
   async (request, response, next) => {
     try {
@@ -89,6 +90,8 @@ activitiesRouter.get(
 
 activitiesRouter.get(
   '/documents/:documentId/activities',
+  authenticate,
+  requireDatabase,
   requireDocumentPermission('documents:read'),
   async (request, response, next) => {
     try {

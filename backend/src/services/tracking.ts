@@ -1,4 +1,4 @@
-import { Types } from 'mongoose'
+import mongoose, { Types } from 'mongoose'
 import { Activity } from '../models/Activity.js'
 import { AuditLog } from '../models/AuditLog.js'
 
@@ -10,6 +10,7 @@ export async function recordActivity(input: {
   action: string
   metadata?: Record<string, unknown>
 }) {
+  if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) return null
   return Activity.create({
     ...input,
     metadata: input.metadata ?? {},
@@ -24,6 +25,7 @@ export async function recordAudit(input: {
   targetId?: Types.ObjectId
   metadata?: Record<string, unknown>
 }) {
+  if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) return null
   return AuditLog.create({
     ...input,
     metadata: input.metadata ?? {},

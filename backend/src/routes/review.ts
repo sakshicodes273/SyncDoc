@@ -158,8 +158,17 @@ async function loadCommentPermission(
 }
 
 export const reviewRouter = Router()
-
-reviewRouter.use(authenticate, requireDatabase)
+reviewRouter.use(
+  [
+    '/workspaces/:workspaceId/members/search',
+    '/documents/:documentId/comments',
+    '/documents/:documentId/suggestions',
+    '/comments',
+    '/suggestions',
+  ],
+  authenticate,
+  requireDatabase,
+)
 
 reviewRouter.get(
   '/workspaces/:workspaceId/members/search',

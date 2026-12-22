@@ -1,4 +1,5 @@
 import { Types } from 'mongoose'
+import mongoose from 'mongoose'
 import { reviewEvents } from '../collaboration/review-events.js'
 import { Notification, type NotificationType } from '../models/Review.js'
 import { NotificationPreference } from '../models/NotificationPreference.js'
@@ -46,6 +47,7 @@ export async function createNotification(input: {
     id?: Types.ObjectId
   }
 }): Promise<NotificationPreferenceRecord | null> {
+  if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) return null
   if (input.actorId && input.actorId.toString() === input.recipientId.toString()) return null
 
   const workspace = await Workspace.findById(input.workspaceId).select('members')

@@ -5,10 +5,11 @@ import { requireWorkspacePermission } from '../middleware/require-workspace-perm
 import { AuditLog } from '../models/AuditLog.js'
 
 export const auditRouter = Router()
-auditRouter.use(authenticate, requireDatabase)
 
 auditRouter.get(
   '/workspaces/:workspaceId/audit-logs',
+  authenticate,
+  requireDatabase,
   requireWorkspacePermission('workspace:manage'),
   async (request, response, next) => {
     try {

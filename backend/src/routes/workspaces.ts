@@ -147,15 +147,15 @@ workspacesRouter.post(
       const actorId = new Types.ObjectId(request.authUser!.id)
       await recordActivity({
         actorId,
-        workspaceId: workspace._id,
+        workspaceId: workspaceObjectId(workspace),
         resourceType: 'member',
-        resourceId: workspace._id,
+        resourceId: workspaceObjectId(workspace),
         action: 'MEMBER_INVITED',
         metadata: { email, role },
       })
       await recordAudit({
         actorId,
-        workspaceId: workspace._id,
+        workspaceId: workspaceObjectId(workspace),
         action: 'MEMBER_INVITED',
         targetType: 'member',
         metadata: { email, role },
@@ -164,12 +164,12 @@ workspacesRouter.post(
         await createNotification({
           recipientId: member._id,
           actorId,
-          workspaceId: workspace._id,
+          workspaceId: workspaceObjectId(workspace),
           type: 'MEMBER_INVITED',
           eventKey: `invitation:${workspace.id}:${email}`,
           title: 'Workspace invitation',
           description: `You were invited to ${workspace.workspaceName}.`,
-          resource: { type: 'workspace', id: workspace._id },
+          resource: { type: 'workspace', id: workspaceObjectId(workspace) },
         })
       }
       response.status(201).json({
@@ -212,7 +212,7 @@ workspacesRouter.post(
       await workspace.save()
       await recordActivity({
         actorId: userId,
-        workspaceId: workspace._id,
+        workspaceId: workspaceObjectId(workspace),
         resourceType: 'member',
         resourceId: userId,
         action: 'MEMBER_JOINED',
@@ -220,7 +220,7 @@ workspacesRouter.post(
       })
       await recordAudit({
         actorId: userId,
-        workspaceId: workspace._id,
+        workspaceId: workspaceObjectId(workspace),
         action: 'MEMBER_JOINED',
         targetType: 'member',
         targetId: userId,
@@ -230,7 +230,7 @@ workspacesRouter.post(
         await createNotification({
           recipientId: member.userId,
           actorId: userId,
-          workspaceId: workspace._id,
+          workspaceId: workspaceObjectId(workspace),
           type: 'MEMBER_JOINED',
           eventKey: `workspace:${workspace.id}:member:${userId.toString()}:joined`,
           title: 'Member joined',
@@ -306,18 +306,18 @@ workspacesRouter.delete(
       const actorId = new Types.ObjectId(request.authUser!.id)
       await recordActivity({
         actorId,
-        workspaceId: workspace._id,
+        workspaceId: workspaceObjectId(workspace),
         resourceType: 'member',
-        resourceId: member.userId,
+        resourceId: member.userId ?? new Types.ObjectId(memberId!),
         action: 'MEMBER_REMOVED',
         metadata: { role: member.role },
       })
       await recordAudit({
         actorId,
-        workspaceId: workspace._id,
+        workspaceId: workspaceObjectId(workspace),
         action: 'MEMBER_REMOVED',
         targetType: 'member',
-        targetId: member.userId,
+        targetId: member.userId ?? new Types.ObjectId(memberId!),
         metadata: { role: member.role },
       })
       response.status(204).end()
