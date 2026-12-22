@@ -43,16 +43,17 @@ export interface DocumentRevisionRecord {
     reason: 'content-update' | 'restore'
     changeSummary?: string
   }
+}
 
-  export interface CommentAnchor {
+export interface CommentAnchor {
     nodeId: string
     from: number
     to: number
     text: string
     documentRevision: number
-  }
+}
 
-  export interface CommentRecord {
+export interface CommentRecord {
     id: string
     documentId: string
     workspaceId: string
@@ -66,9 +67,9 @@ export interface DocumentRevisionRecord {
     createdAt: string
     updatedAt: string
     replies: CommentRecord[]
-  }
+}
 
-  export interface SuggestionRecord {
+export interface SuggestionRecord {
     id: string
     documentId: string
     workspaceId: string
@@ -81,9 +82,9 @@ export interface DocumentRevisionRecord {
     reviewedAt?: string
     createdAt: string
     updatedAt: string
-  }
+}
 
-  export interface NotificationRecord {
+export interface NotificationRecord {
     id: string
     recipientId: string
     actorId?: string
@@ -97,8 +98,6 @@ export interface DocumentRevisionRecord {
     resource?: { type: string; id?: string }
     readAt?: string
     createdAt: string
-  }
-  createdAt: string
 }
 
 export type DocumentChangeType = 'inserted' | 'deleted' | 'modified' | 'moved' | 'ambiguous'
