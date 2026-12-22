@@ -177,6 +177,70 @@ workspacesRouter.post(
   },
 )
 
+workspacesRouter.post(
+  '/:workspaceId/invitations/accept',
+  async (request, response, next) => {
+    try {
+      const rawWorkspaceId = request.params.workspaceId
+      if (typeof rawWorkspaceId !== 'string' || !Types.ObjectId.isValid(rawWorkspaceId)) {
+        response.status(404).json({ error: { message: 'Workspace not found.' } })
+        return
+      }
+      const workspace = await Workspace.findById(rawWorkspaceId)
+      if (!workspace) {
+        response.status(404).json({ error: { message: 'Workspace not found.' } })
+        return
+      }
+      const email = request.authUser!.email.toLowerCase()
+      const invitationIndex = workspace.invitations.findIndex((invitation) => invitation.email === email)
+      if (invitationIndex === -1) {
+        response.status(404).json({ error: { message: 'Invitation not found.' } })
+        return
+      }
+      const invitation = workspace.invitations[invitationIndex]!
+      if (workspace.members.some((member) => member.userId.toString() === request.authUser!.id)) {
+        response.status(409).json({ error: { message: 'You are already a workspace member.' } })
+        return
+      }
+      const userId = new Types.ObjectId(request.authUser!.id)
+      workspace.members.push({ userId, role: invitation.role, joinedAt: new Date() })
+      workspace.invitations.splice(invitationIndex, 1)
+      await workspace.save()
+      await recordActivity({
+        actorId: userId,
+        workspaceId: workspace._id,
+        resourceType: 'member',
+        resourceId: userId,
+        action: 'MEMBER_JOINED',
+        metadata: { role: invitation.role },
+      })
+      await recordAudit({
+        actorId: userId,
+        workspaceId: workspace._id,
+        action: 'MEMBER_JOINED',
+        targetType: 'member',
+        targetId: userId,
+        metadata: { role: invitation.role },
+      })
+      for (const member of workspace.members) {
+        await createNotification({
+          recipientId: member.userId,
+          actorId: userId,
+          workspaceId: workspace._id,
+          type: 'MEMBER_JOINED',
+          eventKey: `workspace:${workspace.id}:member:${userId.toString()}:joined`,
+          title: 'Member joined',
+          description: `${request.authUser!.fullName} joined ${workspace.workspaceName}.`,
+          resource: { type: 'member', id: userId },
+        })
+      }
+      response.status(200).json({ workspace: workspaceResponse(workspace) })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
 workspacesRouter.patch(
   '/:workspaceId/members/:memberId',
   requireWorkspacePermission('members:manage'),
