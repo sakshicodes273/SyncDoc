@@ -23,6 +23,13 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
+function activityTone(action: string): 'blue' | 'green' | 'purple' | 'amber' {
+  if (action.includes('COMMENT')) return 'purple'
+  if (action.includes('MEMBER')) return 'amber'
+  if (action.includes('UPDATED') || action.includes('REVISION')) return 'green'
+  return 'blue'
+}
+
 export function DashboardPage() {
   const { user, currentWorkspace } = useOutletContext<DashboardOutletContext>()
   const workspaceId = currentWorkspace?.id
@@ -77,7 +84,7 @@ export function DashboardPage() {
             <div className="company-banner-main">
               <span className="company-banner-icon"><Building2 size={22} /></span>
               <div className="company-banner-copy">
-                <span className="company-banner-eyebrow">{currentWorkspace.workspaceType === 'PERSONAL' ? 'PERSONAL WORKSPACE' : 'COMPANY WORKSPACE'}</span>
+                <span className="company-banner-eyebrow">{currentWorkspace.workspaceType === 'PERSONAL' ? 'Personal Workspace' : 'Company Workspace'}</span>
                 <h2>{currentWorkspace.companyName || currentWorkspace.workspaceName}</h2>
                 <p>{currentWorkspace.description || 'A shared space for documents and team collaboration.'}</p>
                 <div className="company-banner-details">
@@ -94,9 +101,9 @@ export function DashboardPage() {
           </section>
 
           <section className="metrics-grid" aria-label="Workspace summary">
-            <MetricCard title="Documents" value={documentsQuery.isSuccess ? String(documents.length) : '—'} icon={<FileText />} />
-            <MetricCard title="Workspace members" value={String(currentWorkspace.members.length)} icon={<Users />} />
-            <MetricCard title="Recent activity" value={activityQuery.isSuccess ? String(activityQuery.data.pagination.total) : '—'} icon={<Clock3 />} />
+            <MetricCard tone="blue" title="Documents" value={documentsQuery.isSuccess ? String(documents.length) : '—'} icon={<FileText />} />
+            <MetricCard tone="green" title="Workspace members" value={String(currentWorkspace.members.length)} icon={<Users />} />
+            <MetricCard tone="purple" title="Recent activity" value={activityQuery.isSuccess ? String(activityQuery.data.pagination.total) : '—'} icon={<Clock3 />} />
           </section>
 
           <div className="dashboard-grid">
@@ -157,7 +164,7 @@ export function DashboardPage() {
                 <div className="activity-list">
                   {activities.map((activity) => (
                     <div className="activity-item" key={activity.id}>
-                      <span className="activity-marker"><Clock3 size={14} /></span>
+                      <span className={`activity-marker activity-marker-${activityTone(activity.action)}`}><Clock3 size={14} /></span>
                       <div className="activity-copy">
                         <p><strong>{activity.action.replaceAll('_', ' ').toLowerCase()}</strong></p>
                         <span>{formatDate(activity.createdAt)}</span>
@@ -191,9 +198,19 @@ export function DashboardPage() {
   )
 }
 
-function MetricCard({ title, value, icon }: { title: string; value: string; icon: ReactNode }) {
+function MetricCard({
+  title,
+  value,
+  icon,
+  tone,
+}: {
+  title: string
+  value: string
+  icon: ReactNode
+  tone: 'blue' | 'green' | 'purple'
+}) {
   return (
-    <article className="metric-card">
+    <article className={`metric-card metric-card-${tone}`}>
       <div className="metric-top"><span>{title}</span><span className="metric-icon">{icon}</span></div>
       <div className="metric-value">{value}</div>
     </article>

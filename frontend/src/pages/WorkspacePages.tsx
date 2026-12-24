@@ -204,13 +204,13 @@ export function WorkspaceManagementPage() {
                   && !(actorRole === 'ADMIN' && member.role === 'ADMIN')
                 return (
                   <div className="workspace-member-row" key={member.userId}>
-                    <span className="workspace-member-avatar">{(member.fullName ?? '?').split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase()}</span>
+                    <span className={`workspace-member-avatar workspace-member-avatar-${member.role.toLowerCase()}`}>{(member.fullName ?? '?').split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase()}</span>
                     <span className="workspace-member-info">
                       <strong>{member.fullName ? `${member.fullName}${member.userId === user.id ? ' (you)' : ''}` : 'Account profile unavailable'}</strong>
                       <small>{member.email ?? 'No account email available'} · Joined {formatDate(member.joinedAt)}</small>
                     </span>
                     {!canManageMember
-                      ? <span className={`workspace-role-label role-${member.role.toLowerCase()}`}>{member.role.toLowerCase()}</span>
+                      ? <span className={`workspace-role-label workspace-role-${member.role.toLowerCase()}`}>{member.role.toLowerCase()}</span>
                       : (
                         <div className="workspace-member-actions">
                           <select aria-label={`Role for ${member.fullName ?? 'workspace member'}`} value={member.role} disabled={updateMember.isPending} onChange={(event) => updateMember.mutate({ memberId: member.userId, nextRole: event.target.value as Exclude<WorkspaceRole, 'OWNER'> })}>
@@ -248,7 +248,7 @@ export function WorkspaceManagementPage() {
                   {invitationsQuery.isSuccess && invitationsQuery.data.invitations.length === 0 && <p className="workspace-inline-state">No pending invitations.</p>}
                   {invitationsQuery.data?.invitations.map((invitation) => (
                     <div className="workspace-invitation-row" key={`${invitation.email}-${invitation.createdAt}`}>
-                      <span className="workspace-member-avatar">{invitation.email[0]?.toUpperCase() ?? '?'}</span>
+                      <span className="workspace-member-avatar workspace-member-avatar-invited">{invitation.email[0]?.toUpperCase() ?? '?'}</span>
                       <span className="workspace-member-info"><strong>{invitation.email}</strong><small>Invitation pending · {invitation.role.toLowerCase()}</small></span>
                       <span className="workspace-invitation-status">{invitation.status}</span>
                     </div>

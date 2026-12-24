@@ -906,9 +906,9 @@
   gap: 20px;
   margin-bottom: 15px;
   padding: 21px 23px;
-  border: 1px solid #dfe6ff;
+  border: 1px solid #d8e4ff;
   border-radius: 12px;
-  background: linear-gradient(110deg, #f0f4ff 0%, var(--surface) 78%);
+  background: linear-gradient(110deg, #eaf2ff 0%, #f6f9ff 48%, var(--surface) 100%);
   box-shadow: var(--shadow);
 }
 
@@ -935,10 +935,16 @@
 }
 
 .company-banner-eyebrow {
-  color: var(--blue);
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 20px;
+  background: #e4f6ec;
+  color: #268252;
   font-size: 9px;
   font-weight: 750;
-  letter-spacing: 1px;
+  letter-spacing: 0.1px;
+  text-transform: capitalize;
 }
 
 .company-banner-copy h2 {
@@ -1009,6 +1015,36 @@
 
 .metric-card {
   padding: 14px 15px 13px;
+}
+
+.metric-card-blue {
+  border-color: #d3e4ff;
+  background: linear-gradient(125deg, #e7f1ff 0%, #f8fbff 100%);
+}
+
+.metric-card-green {
+  border-color: #cdeedb;
+  background: linear-gradient(125deg, #e5f8ee 0%, #f8fffb 100%);
+}
+
+.metric-card-purple {
+  border-color: #e3d8ff;
+  background: linear-gradient(125deg, #f0eaff 0%, #fcfaff 100%);
+}
+
+.metric-card-blue .metric-icon {
+  background: #d8eaff;
+  color: #3478d5;
+}
+
+.metric-card-green .metric-icon {
+  background: #d1f1df;
+  color: #22935e;
+}
+
+.metric-card-purple .metric-icon {
+  background: #e5dcff;
+  color: #7a59d1;
 }
 
 .metric-top,
@@ -1264,6 +1300,35 @@
   display: grid;
   gap: 18px;
   padding: 18px 0;
+}
+
+.activity-marker {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 7px;
+}
+
+.activity-marker-blue {
+  background: #e1efff;
+  color: #3478d5;
+}
+
+.activity-marker-green {
+  background: #def5e7;
+  color: #238a59;
+}
+
+.activity-marker-purple {
+  background: #eee7ff;
+  color: #7956cf;
+}
+
+.activity-marker-amber {
+  background: #fff0dc;
+  color: #b77828;
 }
 
 .activity-item {
@@ -3965,6 +4030,27 @@
   font-weight: 700;
 }
 
+.workspace-member-avatar-owner {
+  background: #e4efff;
+  color: #3478d5;
+}
+
+.workspace-member-avatar-admin {
+  background: #e0f5e8;
+  color: #238a59;
+}
+
+.workspace-member-avatar-editor {
+  background: #eee8ff;
+  color: #7956cf;
+}
+
+.workspace-member-avatar-viewer,
+.workspace-member-avatar-invited {
+  background: #fff0dc;
+  color: #b77828;
+}
+
 .workspace-member-info {
   display: grid;
   flex: 1;
@@ -4008,14 +4094,24 @@
   text-transform: capitalize;
 }
 
-.role-owner {
+.workspace-role-owner {
   background: #e8f5f0;
   color: #16725e;
 }
 
-.role-admin {
+.workspace-role-admin {
   background: #eef1ff;
   color: #4559c5;
+}
+
+.workspace-role-editor {
+  background: #f0eaff;
+  color: #7653c8;
+}
+
+.workspace-role-viewer {
+  background: #fff2df;
+  color: #a56a24;
 }
 
 .workspace-pending-invitations {
