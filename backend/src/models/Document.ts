@@ -1,4 +1,5 @@
 import { Schema, model, Types } from 'mongoose'
+import { validateAst } from '../lib/document-json.js'
 
 export interface DocumentRecord {
   workspaceId: Types.ObjectId
@@ -38,6 +39,12 @@ const documentSchema = new Schema({
   revision: { type: Number, required: true, default: 1, min: 1 },
   updatedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true })
+
+documentSchema.pre('save', function validateDocumentAst() {
+  if (!validateAst(this.content)) {
+    throw new Error('Invalid ProseMirror document JSON.')
+  }
+})
 
 documentSchema.index({ workspaceId: 1, updatedAt: -1 })
 

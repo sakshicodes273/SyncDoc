@@ -15,7 +15,7 @@ import Underline from '@tiptap/extension-underline'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, Download, GitCompareArrows, History, MoreHorizontal, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Download, GitCompareArrows, History, MessageSquareText, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link as RouterLink, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { EditorToolbar } from '../../components/editor/EditorToolbar'
@@ -24,6 +24,7 @@ import {
   CollaboratorAvatarGroup,
   ConnectionIndicator,
 } from '../../components/editor/CollaborationPanel'
+import { DocumentReviewPanel } from '../../components/editor/DocumentReviewPanel'
 import { NodeIdentity } from '../../components/editor/NodeIdentity'
 import { RevisionHistoryPanel } from '../../components/editor/RevisionHistoryPanel'
 import type { DashboardOutletContext } from '../../components/layout/DashboardLayout'
@@ -39,6 +40,7 @@ import {
   validateDocumentJson,
   type DocumentNode,
 } from '../../lib/document-json'
+import { buildDocumentHtml } from '../../lib/document-export'
 import { useCollaboration } from '../../lib/useCollaboration'
 
 type SaveStatus = 'unsaved' | 'saving' | 'saved' | 'failed' | 'stale'
@@ -82,6 +84,7 @@ export function DocumentEditorPage() {
   const [revision, setRevision] = useState(1)
   const [moreOpen, setMoreOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const [toolbarError, setToolbarError] = useState('')
   const draftRef = useRef<DocumentNode>(emptyDocumentJson())
   const titleRef = useRef('Untitled document')
@@ -302,6 +305,32 @@ export function DocumentEditorPage() {
     URL.revokeObjectURL(url)
   }
 
+  function downloadHtml() {
+    if (!editor) return
+    const blob = new Blob([buildDocumentHtml(titleRef.current, editor.getHTML())], { type: 'text/html;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = window.document.createElement('a')
+    anchor.href = url
+    anchor.download = `${titleRef.current || 'document'}.html`
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setMoreOpen(false)
+  }
+
+  function printPdf() {
+    if (!editor) return
+    const printWindow = window.open('', '_blank')
+    if (!printWindow) {
+      setToolbarError('Allow pop-ups to print or save this document as a PDF.')
+      return
+    }
+    printWindow.document.open()
+    printWindow.document.write(buildDocumentHtml(titleRef.current, editor.getHTML()))
+    printWindow.document.close()
+    printWindow.addEventListener('load', () => printWindow.print(), { once: true })
+    setMoreOpen(false)
+  }
+
   const handleRestored = useCallback((document: DocumentRecord) => {
     if (!editor) return
     const normalized = normalizeDocumentJson(document.content)
@@ -406,6 +435,17 @@ export function DocumentEditorPage() {
             <span>Merge</span>
           </RouterLink>
         )}
+        {documentId && (
+          <button
+            type="button"
+            className="editor-history-button"
+            aria-expanded={reviewOpen}
+            onClick={() => setReviewOpen((open) => !open)}
+          >
+            <MessageSquareText />
+            <span>Review</span>
+          </button>
+        )}
         <button
           type="button"
           className="editor-history-button"
@@ -423,6 +463,8 @@ export function DocumentEditorPage() {
           {moreOpen && (
             <div className="editor-more-menu">
               <button type="button" onClick={downloadJson}><Download /> Download JSON</button>
+              <button type="button" onClick={downloadHtml}><Download /> Export HTML</button>
+              <button type="button" onClick={printPdf}><Download /> Print / Save as PDF</button>
               {saveStatus === 'stale' && (
                 <button type="button" onClick={() => window.location.reload()}><RefreshCw /> Reload document</button>
               )}
@@ -450,14 +492,18 @@ export function DocumentEditorPage() {
           <div className="editor-page-sheet">
             <EditorContent editor={editor} />
           </div>
-          <CollaborationPanel
-            presence={collaboration.presence}
-            currentUserId={user.id}
-            documentTitle={title}
-            status={collaboration.status}
-            error={collaboration.error}
-            onClearError={collaboration.clearError}
-          />
+          {reviewOpen && documentId
+            ? <DocumentReviewPanel documentId={documentId} revision={revision} editor={editor} onClose={() => setReviewOpen(false)} />
+            : (
+              <CollaborationPanel
+                presence={collaboration.presence}
+                currentUserId={user.id}
+                documentTitle={title}
+                status={collaboration.status}
+                error={collaboration.error}
+                onClearError={collaboration.clearError}
+              />
+            )}
         </div>
       </main>
 

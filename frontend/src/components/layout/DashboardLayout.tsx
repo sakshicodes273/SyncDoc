@@ -2,22 +2,15 @@ import {
   Activity,
   Bell,
   ChevronDown,
-  Clock3,
   FilePlus2,
   Files,
   FileText,
-  FolderClosed,
   LayoutDashboard,
   LogOut,
   MessageSquareText,
-  Search,
   Settings2,
   ShieldCheck,
-  Sparkles,
-  Star,
-  Trash2,
   Users,
-  UserRound,
   X,
 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -32,25 +25,13 @@ const sections = [
     items: [
       { label: 'Overview', path: '/dashboard', icon: LayoutDashboard },
       { label: 'My documents', path: '/workspace/documents', icon: Files },
-      { label: 'Shared with me', path: '/workspace/shared', icon: Users },
-      { label: 'Recent documents', path: '/workspace/recent', icon: Clock3 },
-      { label: 'Starred documents', path: '/workspace/starred', icon: Star },
-      { label: 'Trash', path: '/workspace/trash', icon: Trash2 },
     ],
   },
   {
     label: 'COLLABORATION',
     items: [
       { label: 'Team workspace', path: '/workspace/team', icon: Users },
-      { label: 'Comments & mentions', path: '/workspace/comments', icon: MessageSquareText },
-      { label: 'Invitations', path: '/workspace/invitations', icon: FilePlus2 },
-    ],
-  },
-  {
-    label: 'DOCUMENT MANAGEMENT',
-    items: [
-      { label: 'Templates', path: '/workspace/templates', icon: FileText },
-      { label: 'Folders', path: '/workspace/folders', icon: FolderClosed },
+      { label: 'Comments & suggestions', path: '/workspace/comments', icon: MessageSquareText },
     ],
   },
   {
@@ -65,7 +46,6 @@ const sections = [
     items: [
       { label: 'Notifications', path: '/workspace/notifications', icon: Bell },
       { label: 'Notification settings', path: '/workspace/settings/notifications', icon: Settings2 },
-      { label: 'Profile settings', path: '/workspace/profile', icon: UserRound },
       { label: 'Workspace settings', path: '/workspace/settings', icon: Settings2 },
     ],
   },
@@ -245,8 +225,7 @@ export function DashboardLayout() {
                 >
                   <Icon className="nav-icon" />
                   <span>{label}</span>
-                  {['Activity', 'Notifications', 'Audit logs'].includes(label) && <span className="nav-live">Live</span>}
-                  {!['Activity', 'Notifications', 'Audit logs'].includes(label) && label !== 'Overview' && <span className="nav-soon">Soon</span>}
+                    {['Activity', 'Notifications', 'Audit logs'].includes(label) && <span className="nav-live">Live</span>}
                 </NavLink>
               ))}
             </div>
@@ -254,11 +233,6 @@ export function DashboardLayout() {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="sidebar-tip">
-            <span className="tip-icon"><Sparkles size={16} /></span>
-            <strong>Built for thoughtful collaboration</strong>
-            <p>Structured editing and version-aware teamwork are on the roadmap.</p>
-          </div>
           {logoutError && <p className="sidebar-error" role="alert">{logoutError}</p>}
           <div className="sidebar-profile">
             <span className="profile-avatar">{initials(user.fullName)}</span>
@@ -280,11 +254,6 @@ export function DashboardLayout() {
             <span className="breadcrumb-current">{currentLabel ?? 'Workspace'}</span>
           </div>
           <div className="topbar-actions">
-            <label className="search-box">
-              <Search size={16} />
-              <input aria-label="Search" placeholder="Search" disabled title="Search is planned for a future release" />
-              <kbd>⌘ K</kbd>
-            </label>
             <button className="icon-button notification-button" type="button" aria-label="Notifications" title="Notifications" onClick={() => navigate('/workspace/notifications')}>
               <Bell size={18} />
               {(unreadQuery.data?.unreadCount ?? 0) > 0 && (

@@ -21,7 +21,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function isDocumentJson(value: unknown): boolean {
+export function validateAst(value: unknown): boolean {
   if (!isRecord(value) || value.type !== 'doc') return false
 
   function visit(node: unknown, depth: number): boolean {
@@ -41,6 +41,10 @@ export function isDocumentJson(value: unknown): boolean {
   }
 
   return visit(value, 0)
+}
+
+export function isDocumentJson(value: unknown): boolean {
+  return validateAst(value)
 }
 
 export function emptyDocumentJson(): Record<string, unknown> {

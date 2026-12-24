@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyDocumentJson, isDocumentJson } from './document-json.js'
+import { emptyDocumentJson, isDocumentJson, validateAst } from './document-json.js'
 
 describe('backend document JSON validation', () => {
   it('accepts structured ProseMirror JSON', () => {
@@ -20,5 +20,12 @@ describe('backend document JSON validation', () => {
 
   it('creates a valid empty document', () => {
     expect(isDocumentJson(emptyDocumentJson())).toBe(true)
+  })
+
+  it('validates nested AST nodes recursively', () => {
+    expect(validateAst({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'unsupported' }] }],
+    })).toBe(false)
   })
 })

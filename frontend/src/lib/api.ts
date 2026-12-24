@@ -214,11 +214,32 @@ export const authApi = {
 
 export const workspaceApi = {
   list: () => request<{ workspaces: Workspace[] }>('/api/workspaces'),
+  get: (workspaceId: string) =>
+    request<{ workspace: Workspace }>(`/api/workspaces/${workspaceId}`),
   create: (input: { workspaceName: string; description: string }) =>
     request<{ workspace: Workspace }>('/api/workspaces', { method: 'POST', body: JSON.stringify(input) }),
+  update: (workspaceId: string, input: { workspaceName?: string; description?: string }) =>
+    request<{ workspace: Workspace }>(`/api/workspaces/${workspaceId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+  invite: (workspaceId: string, input: { email: string; role: Exclude<WorkspaceRole, 'OWNER'> }) =>
+    request<{ invitation: { email: string; role: WorkspaceRole; status: string; createdAt: string } }>(
+      `/api/workspaces/${workspaceId}/invitations`,
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+  updateMember: (workspaceId: string, memberId: string, role: Exclude<WorkspaceRole, 'OWNER'>) =>
+    request<{ member: { userId: string; role: WorkspaceRole; joinedAt: string } }>(
+      `/api/workspaces/${workspaceId}/members/${memberId}`,
+      { method: 'PATCH', body: JSON.stringify({ role }) },
+    ),
+  removeMember: (workspaceId: string, memberId: string) =>
+    request<void>(`/api/workspaces/${workspaceId}/members/${memberId}`, { method: 'DELETE' }),
 }
 
 export const documentApi = {
+  list: (workspaceId: string) =>
+    request<{ documents: DocumentRecord[] }>(`/api/workspaces/${workspaceId}/documents`),
   create: (workspaceId: string, input: { title: string; content?: Record<string, unknown> }) =>
     request<{ document: DocumentRecord }>(`/api/workspaces/${workspaceId}/documents`, {
       method: 'POST',
