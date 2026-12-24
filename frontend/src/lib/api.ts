@@ -5,16 +5,33 @@ export interface AuthUser {
 }
 
 export type WorkspaceRole = 'OWNER' | 'ADMIN' | 'EDITOR' | 'VIEWER'
+export type WorkspaceVisibility = 'PRIVATE'
 
 export interface Workspace {
   id: string
   workspaceName: string
+  companyName: string
+  industry: string
   workspaceType?: 'COMPANY_TEAM' | 'PERSONAL'
+  visibility: WorkspaceVisibility
   description: string
   ownerId: string
-  members: Array<{ userId: string; role: WorkspaceRole; joinedAt: string }>
+  members: Array<{
+    userId: string
+    fullName: string | null
+    email: string | null
+    role: WorkspaceRole
+    joinedAt: string
+  }>
   createdAt: string
   updatedAt: string
+}
+
+export interface WorkspaceInvitation {
+  email: string
+  role: Exclude<WorkspaceRole, 'OWNER'>
+  status: 'pending'
+  createdAt: string
 }
 
 export interface DocumentRecord {
@@ -217,13 +234,20 @@ export const workspaceApi = {
   list: () => request<{ workspaces: Workspace[] }>('/api/workspaces'),
   get: (workspaceId: string) =>
     request<{ workspace: Workspace }>(`/api/workspaces/${workspaceId}`),
-  create: (input: { workspaceName: string; description: string }) =>
+  create: (input: { workspaceName: string; description: string; companyName?: string; industry?: string }) =>
     request<{ workspace: Workspace }>('/api/workspaces', { method: 'POST', body: JSON.stringify(input) }),
-  update: (workspaceId: string, input: { workspaceName?: string; description?: string }) =>
+  update: (workspaceId: string, input: {
+    workspaceName?: string
+    companyName?: string
+    industry?: string
+    description?: string
+  }) =>
     request<{ workspace: Workspace }>(`/api/workspaces/${workspaceId}`, {
       method: 'PATCH',
       body: JSON.stringify(input),
     }),
+  invitations: (workspaceId: string) =>
+    request<{ invitations: WorkspaceInvitation[] }>(`/api/workspaces/${workspaceId}/invitations`),
   invite: (workspaceId: string, input: { email: string; role: Exclude<WorkspaceRole, 'OWNER'> }) =>
     request<{ invitation: { email: string; role: WorkspaceRole; status: string; createdAt: string } }>(
       `/api/workspaces/${workspaceId}/invitations`,

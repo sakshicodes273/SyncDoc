@@ -12,11 +12,17 @@ import { createNotification } from '../services/notifications.js'
 
 const createWorkspaceSchema = z.object({
   workspaceName: z.string().trim().min(1).max(80),
+  companyName: z.string().trim().max(120).default(''),
+  industry: z.string().trim().max(120).default(''),
+  visibility: z.literal('PRIVATE').default('PRIVATE'),
   description: z.string().trim().max(500).default(''),
 })
 
 const updateWorkspaceSchema = z.object({
   workspaceName: z.string().trim().min(1).max(80).optional(),
+  companyName: z.string().trim().min(1).max(120).optional(),
+  industry: z.string().trim().max(120).optional(),
+  visibility: z.literal('PRIVATE').optional(),
   description: z.string().trim().max(500).optional(),
 }).refine((values) => Object.keys(values).length > 0, 'At least one workspace field is required.')
 
@@ -29,15 +35,24 @@ const memberRoleSchema = z.object({
   role: z.enum(['ADMIN', 'EDITOR', 'VIEWER']),
 })
 
-function workspaceResponse(workspace: WorkspaceRecord & { id: string; createdAt: Date; updatedAt: Date }) {
+async function workspaceResponse(workspace: WorkspaceRecord & { id: string; createdAt: Date; updatedAt: Date }) {
+  const users = await User.find({ _id: { $in: workspace.members.map((member) => member.userId) } })
+    .select('_id fullName email')
+  const profiles = new Map(users.map((user) => [user.id, { fullName: user.fullName, email: user.email }]))
+
   return {
     id: workspace.id,
     workspaceName: workspace.workspaceName,
+    companyName: workspace.companyName,
+    industry: workspace.industry,
     workspaceType: workspace.workspaceType,
+    visibility: workspace.visibility,
     description: workspace.description,
     ownerId: workspace.ownerId.toString(),
     members: workspace.members.map((member) => ({
       userId: member.userId.toString(),
+      fullName: profiles.get(member.userId.toString())?.fullName ?? null,
+      email: profiles.get(member.userId.toString())?.email ?? null,
       role: member.role,
       joinedAt: member.joinedAt,
     })),
@@ -56,15 +71,18 @@ workspacesRouter.use(authenticate, requireDatabase)
 
 workspacesRouter.post('/', validateBody(createWorkspaceSchema), async (request, response, next) => {
   try {
-    const { workspaceName, description } = request.body as z.infer<typeof createWorkspaceSchema>
+    const { workspaceName, companyName, industry, visibility, description } = request.body as z.infer<typeof createWorkspaceSchema>
     const ownerId = new Types.ObjectId(request.authUser!.id)
     const workspace = await Workspace.create({
       workspaceName,
+      companyName,
+      industry,
+      visibility,
       description,
       ownerId,
       members: [{ userId: ownerId, role: 'OWNER' }],
     })
-    response.status(201).json({ workspace: workspaceResponse(workspace) })
+    response.status(201).json({ workspace: await workspaceResponse(workspace) })
   } catch (error) {
     next(error)
   }
@@ -74,16 +92,36 @@ workspacesRouter.get('/', async (request, response, next) => {
   try {
     const workspaces = await Workspace.find({ 'members.userId': request.authUser!.id })
       .sort({ updatedAt: -1 })
-      .select('workspaceName workspaceType description ownerId members createdAt updatedAt')
-    response.json({ workspaces: workspaces.map(workspaceResponse) })
+      .select('workspaceName companyName industry workspaceType visibility description ownerId members createdAt updatedAt')
+    response.json({ workspaces: await Promise.all(workspaces.map(workspaceResponse)) })
   } catch (error) {
     next(error)
   }
 })
 
-workspacesRouter.get('/:workspaceId', requireWorkspacePermission('workspace:read'), (request, response) => {
-  response.json({ workspace: workspaceResponse(response.locals.workspace) })
+workspacesRouter.get('/:workspaceId', requireWorkspacePermission('workspace:read'), async (request, response, next) => {
+  try {
+    response.json({ workspace: await workspaceResponse(response.locals.workspace) })
+  } catch (error) {
+    next(error)
+  }
 })
+
+workspacesRouter.get(
+  '/:workspaceId/invitations',
+  requireWorkspacePermission('members:manage'),
+  (request, response) => {
+    const workspace = response.locals.workspace as HydratedDocument<WorkspaceRecord>
+    response.json({
+      invitations: workspace.invitations.map(({ email, role, createdAt }) => ({
+        email,
+        role,
+        status: 'pending',
+        createdAt,
+      })),
+    })
+  },
+)
 
 workspacesRouter.patch(
   '/:workspaceId',
@@ -112,7 +150,7 @@ workspacesRouter.patch(
         targetId: workspaceObjectId(workspace),
         metadata: { workspaceName: workspace.workspaceName },
       })
-      response.json({ workspace: workspaceResponse(workspace) })
+      response.json({ workspace: await workspaceResponse(workspace) })
     } catch (error) {
       next(error)
     }
@@ -239,7 +277,7 @@ workspacesRouter.post(
           resource: { type: 'member', id: userId },
         })
       }
-      response.status(200).json({ workspace: workspaceResponse(workspace) })
+      response.status(200).json({ workspace: await workspaceResponse(workspace) })
     } catch (error) {
       next(error)
     }

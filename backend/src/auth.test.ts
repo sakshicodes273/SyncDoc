@@ -149,6 +149,10 @@ describe('workspace API authorization', () => {
     const workspace = {
       id: workspaceId,
       workspaceName: 'Product',
+      companyName: 'Product Co.',
+      industry: 'Software',
+      workspaceType: 'COMPANY_TEAM',
+      visibility: 'PRIVATE',
       description: '',
       ownerId: new Types.ObjectId(userId),
       members: [{ userId: new Types.ObjectId(userId), role: 'OWNER', joinedAt: new Date() }],
@@ -156,14 +160,24 @@ describe('workspace API authorization', () => {
       updatedAt: new Date(),
     }
     vi.spyOn(Workspace, 'create').mockResolvedValue(workspace as never)
+    vi.spyOn(User, 'find').mockReturnValue(mockQueryResult([user]) as never)
 
     const response = await request(app)
       .post('/api/workspaces')
       .set('Origin', origin)
       .set('Cookie', sessionCookie())
-      .send({ workspaceName: 'Product' })
+      .send({ workspaceName: 'Product', companyName: 'Product Co.', industry: 'Software' })
     expect(response.status).toBe(201)
     expect(response.body.workspace.members[0].role).toBe('OWNER')
+    expect(response.body.workspace).toMatchObject({
+      companyName: 'Product Co.',
+      industry: 'Software',
+      visibility: 'PRIVATE',
+    })
+    expect(response.body.workspace.members[0]).toMatchObject({
+      fullName: 'Jordan Davis',
+      email: 'jordan@example.com',
+    })
   })
 
   it('lists only workspaces belonging to the authenticated user', async () => {
@@ -188,6 +202,10 @@ describe('workspace API authorization', () => {
     const workspace = {
       id: workspaceId,
       workspaceName: 'Product',
+      companyName: 'Product Co.',
+      industry: 'Software',
+      workspaceType: 'COMPANY_TEAM',
+      visibility: 'PRIVATE',
       description: '',
       ownerId: new Types.ObjectId(userId),
       members: [{ userId: new Types.ObjectId(userId), role: 'VIEWER', joinedAt: new Date() }],
@@ -196,9 +214,14 @@ describe('workspace API authorization', () => {
       invitations: [],
     }
     const findOne = vi.spyOn(Workspace, 'findOne').mockResolvedValue(workspace as never)
+    vi.spyOn(User, 'find').mockReturnValue(mockQueryResult([user]) as never)
 
     const read = await request(app).get(`/api/workspaces/${workspaceId}`).set('Cookie', sessionCookie())
     expect(read.status).toBe(200)
+    expect(read.body.workspace.members[0]).toMatchObject({
+      fullName: 'Jordan Davis',
+      email: 'jordan@example.com',
+    })
 
     const denied = await request(app)
       .patch(`/api/workspaces/${workspaceId}`)
@@ -210,6 +233,51 @@ describe('workspace API authorization', () => {
     findOne.mockResolvedValueOnce(null as never)
     const crossWorkspace = await request(app).get(`/api/workspaces/${workspaceId}`).set('Cookie', sessionCookie())
     expect(crossWorkspace.status).toBe(404)
+  })
+
+  it('updates company metadata and keeps workspace visibility private', async () => {
+    const user = mockSessionUser()
+    vi.spyOn(User, 'findById').mockReturnValue(mockQueryResult(user) as never)
+    vi.spyOn(User, 'find').mockReturnValue(mockQueryResult([user]) as never)
+    const workspace = {
+      id: workspaceId,
+      workspaceName: 'Workflow',
+      companyName: 'Workflow Technologies',
+      industry: 'Software Development',
+      workspaceType: 'COMPANY_TEAM',
+      visibility: 'PRIVATE',
+      description: 'Old description',
+      ownerId: new Types.ObjectId(userId),
+      members: [{ userId: new Types.ObjectId(userId), role: 'OWNER', joinedAt: new Date() }],
+      save: vi.fn().mockResolvedValue(undefined),
+    }
+    vi.spyOn(Workspace, 'findOne').mockResolvedValue(workspace as never)
+
+    const updated = await request(app)
+      .patch(`/api/workspaces/${workspaceId}`)
+      .set('Origin', origin)
+      .set('Cookie', sessionCookie())
+      .send({
+        companyName: 'Workflow Technologies',
+        industry: 'Software Development',
+        description: 'Collaborative document management and team productivity.',
+      })
+
+    expect(updated.status).toBe(200)
+    expect(updated.body.workspace).toMatchObject({
+      companyName: 'Workflow Technologies',
+      industry: 'Software Development',
+      visibility: 'PRIVATE',
+      description: 'Collaborative document management and team productivity.',
+    })
+    expect(workspace.save).toHaveBeenCalled()
+
+    const visibilityChange = await request(app)
+      .patch(`/api/workspaces/${workspaceId}`)
+      .set('Origin', origin)
+      .set('Cookie', sessionCookie())
+      .send({ visibility: 'PUBLIC' })
+    expect(visibilityChange.status).toBe(400)
   })
 
   it('prevents viewers from inviting and lets owners create pending invitations', async () => {
@@ -243,6 +311,31 @@ describe('workspace API authorization', () => {
     expect(invited.status).toBe(201)
     expect(invited.body.invitation).toMatchObject({ email: 'new@example.com', role: 'EDITOR', status: 'pending' })
     expect(workspace.save).toHaveBeenCalled()
+  })
+
+  it('lists pending invitations only for members with management permission', async () => {
+    const user = mockSessionUser()
+    vi.spyOn(User, 'findById').mockReturnValue(mockQueryResult(user) as never)
+    const workspace = {
+      id: workspaceId,
+      workspaceName: 'Product',
+      ownerId: new Types.ObjectId(userId),
+      members: [{ userId: new Types.ObjectId(userId), role: 'OWNER', joinedAt: new Date() }],
+      invitations: [{ email: 'invitee@example.com', role: 'EDITOR', createdAt: new Date() }],
+    }
+    vi.spyOn(Workspace, 'findOne').mockResolvedValue(workspace as never)
+
+    const allowed = await request(app)
+      .get(`/api/workspaces/${workspaceId}/invitations`)
+      .set('Cookie', sessionCookie())
+    expect(allowed.status).toBe(200)
+    expect(allowed.body.invitations).toMatchObject([{ email: 'invitee@example.com', role: 'EDITOR', status: 'pending' }])
+
+    workspace.members[0]!.role = 'VIEWER'
+    const denied = await request(app)
+      .get(`/api/workspaces/${workspaceId}/invitations`)
+      .set('Cookie', sessionCookie())
+    expect(denied.status).toBe(403)
   })
 
   it('allows owners to update and remove non-owner members', async () => {

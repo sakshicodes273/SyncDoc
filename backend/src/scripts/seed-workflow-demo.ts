@@ -155,17 +155,26 @@ async function ensureWorkflowWorkspace(ownerId: Types.ObjectId, users: Array<{ u
   } else {
     workspace = await Workspace.create({
       workspaceName,
+      companyName: 'Workflow Technologies',
+      industry: 'Software Development',
       workspaceType,
-      description: 'Company / team workspace for local development demos.',
+      visibility: 'PRIVATE',
+      description: 'Collaborative document management and team productivity.',
       ownerId,
       members: [{ userId: ownerId, role: 'OWNER', joinedAt: new Date() }],
     })
     created = true
   }
 
-  if (!workspace.description.trim()) {
-    workspace.description = 'Company / team workspace for local development demos.'
+  if (!workspace.companyName.trim()) workspace.companyName = 'Workflow Technologies'
+  if (!workspace.industry.trim()) workspace.industry = 'Software Development'
+  if (
+    !workspace.description.trim()
+    || workspace.description === 'Company / team workspace for local development demos.'
+  ) {
+    workspace.description = 'Collaborative document management and team productivity.'
   }
+  if (workspace.visibility !== 'PRIVATE') workspace.visibility = 'PRIVATE'
 
   const ownerMembership = workspace.members.find((member) => member.userId.toString() === ownerId.toString())
   if (!ownerMembership) {
@@ -177,11 +186,23 @@ async function ensureWorkflowWorkspace(ownerId: Types.ObjectId, users: Array<{ u
   let addedMembers = 0
   for (const member of users) {
     const existing = workspace.members.find((entry) => entry.userId.toString() === member.userId.toString())
-    if (existing) continue
+    if (existing) {
+      if (existing.role !== member.role) {
+        throw new Error('A Workflow demo account already has a different member role; refusing to change it.')
+      }
+      continue
+    }
     workspace.members.push({ userId: member.userId, role: member.role, joinedAt: new Date() })
     addedMembers += 1
   }
-  if (workspace.isModified('workspaceType') || workspace.isModified('description') || workspace.isModified('members')) {
+  if (
+    workspace.isModified('companyName')
+    || workspace.isModified('industry')
+    || workspace.isModified('workspaceType')
+    || workspace.isModified('visibility')
+    || workspace.isModified('description')
+    || workspace.isModified('members')
+  ) {
     await workspace.save()
   }
   return { workspace, created, addedMembers }

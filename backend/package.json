@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "test": "vitest run src",
     "lint": "tsc --noEmit -p tsconfig.json",
-    "seed:workflow-demo": "tsx src/scripts/seed-workflow-demo.ts"
+    "seed:workflow-demo": "tsx src/scripts/seed-workflow-demo.ts",
+    "seed:northstar-demo": "tsx src/scripts/seed-northstar-demo.ts"
   },
   "dependencies": {
     "@tiptap/pm": "^3.35.2",

@@ -2,13 +2,16 @@ import {
   Activity,
   ArrowRight,
   Bell,
+  Building2,
   Clock3,
   FileText,
+  LockKeyhole,
   MessageSquareText,
   Plus,
   Settings2,
   ShieldCheck,
   Users,
+  UserPlus,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -70,6 +73,26 @@ export function DashboardPage() {
         </section>
       ) : (
         <>
+          <section className="company-workspace-banner" aria-label="Company workspace">
+            <div className="company-banner-main">
+              <span className="company-banner-icon"><Building2 size={22} /></span>
+              <div className="company-banner-copy">
+                <span className="company-banner-eyebrow">{currentWorkspace.workspaceType === 'PERSONAL' ? 'PERSONAL WORKSPACE' : 'COMPANY WORKSPACE'}</span>
+                <h2>{currentWorkspace.companyName || currentWorkspace.workspaceName}</h2>
+                <p>{currentWorkspace.description || 'A shared space for documents and team collaboration.'}</p>
+                <div className="company-banner-details">
+                  <span><strong>Workspace</strong> {currentWorkspace.workspaceName}</span>
+                  {currentWorkspace.industry && <span>{currentWorkspace.industry}</span>}
+                  <span>{currentWorkspace.workspaceType === 'PERSONAL' ? 'Personal' : 'Company / Team'}</span>
+                  <span><LockKeyhole size={13} /> {currentWorkspace.visibility === 'PRIVATE' ? 'Private' : currentWorkspace.visibility}</span>
+                </div>
+              </div>
+            </div>
+            <Link className="button company-invite-button" to="/workspace/team">
+              <UserPlus size={16} /> Invite Members
+            </Link>
+          </section>
+
           <section className="metrics-grid" aria-label="Workspace summary">
             <MetricCard title="Documents" value={documentsQuery.isSuccess ? String(documents.length) : '—'} icon={<FileText />} />
             <MetricCard title="Workspace members" value={String(currentWorkspace.members.length)} icon={<Users />} />

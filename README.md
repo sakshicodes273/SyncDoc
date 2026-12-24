@@ -126,6 +126,10 @@ only existing user as owner when there is exactly one account; otherwise set
 reserved `example.com` addresses and receive random, undisclosed password hashes.
 Existing workspace members and documents are retained and not overwritten.
 
+To create a separate fictional Northstar company workspace using the existing
+Workflow owner, run `npm run seed:northstar-demo` from `backend/`. This command
+has the same local-development-only and idempotency protections.
+
 ## Day 2 API
 
 All request bodies are Zod-validated. Authenticated browser requests use the

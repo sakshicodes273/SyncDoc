@@ -4,6 +4,8 @@ export const workspaceRoles = ['OWNER', 'ADMIN', 'EDITOR', 'VIEWER'] as const
 export type WorkspaceRole = typeof workspaceRoles[number]
 export const workspaceTypes = ['COMPANY_TEAM', 'PERSONAL'] as const
 export type WorkspaceType = typeof workspaceTypes[number]
+export const workspaceVisibilities = ['PRIVATE'] as const
+export type WorkspaceVisibility = typeof workspaceVisibilities[number]
 
 const memberSchema = new Schema({
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -20,7 +22,10 @@ const invitationSchema = new Schema({
 
 const workspaceSchema = new Schema({
   workspaceName: { type: String, required: true, trim: true, maxlength: 80 },
+  companyName: { type: String, trim: true, maxlength: 120, default: '' },
+  industry: { type: String, trim: true, maxlength: 120, default: '' },
   workspaceType: { type: String, enum: workspaceTypes, required: true, default: 'COMPANY_TEAM' },
+  visibility: { type: String, enum: workspaceVisibilities, required: true, default: 'PRIVATE' },
   description: { type: String, trim: true, maxlength: 500, default: '' },
   ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   members: { type: [memberSchema], required: true, default: [] },
@@ -37,7 +42,10 @@ export interface WorkspaceMemberRecord {
 
 export interface WorkspaceRecord {
   workspaceName: string
+  companyName: string
+  industry: string
   workspaceType: WorkspaceType
+  visibility: WorkspaceVisibility
   description: string
   ownerId: Types.ObjectId
   members: WorkspaceMemberRecord[]
