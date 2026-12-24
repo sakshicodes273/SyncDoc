@@ -9,6 +9,7 @@ export type WorkspaceRole = 'OWNER' | 'ADMIN' | 'EDITOR' | 'VIEWER'
 export interface Workspace {
   id: string
   workspaceName: string
+  workspaceType?: 'COMPANY_TEAM' | 'PERSONAL'
   description: string
   ownerId: string
   members: Array<{ userId: string; role: WorkspaceRole; joinedAt: string }>

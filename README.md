@@ -113,6 +113,19 @@ npm run dev:backend
 The frontend is served at `http://localhost:5173`; the API listens on
 `http://localhost:4000`. Check `GET http://localhost:4000/api/health`.
 
+To populate a local development database with the idempotent Workflow demo
+workspace, run this from `backend/`:
+
+```powershell
+npm run seed:workflow-demo
+```
+
+The seed command refuses production and non-local MongoDB targets. It uses the
+only existing user as owner when there is exactly one account; otherwise set
+`WORKFLOW_OWNER_EMAIL` to an existing local account. Demo teammate accounts use
+reserved `example.com` addresses and receive random, undisclosed password hashes.
+Existing workspace members and documents are retained and not overwritten.
+
 ## Day 2 API
 
 All request bodies are Zod-validated. Authenticated browser requests use the

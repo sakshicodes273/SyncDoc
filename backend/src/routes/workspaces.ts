@@ -33,6 +33,7 @@ function workspaceResponse(workspace: WorkspaceRecord & { id: string; createdAt:
   return {
     id: workspace.id,
     workspaceName: workspace.workspaceName,
+    workspaceType: workspace.workspaceType,
     description: workspace.description,
     ownerId: workspace.ownerId.toString(),
     members: workspace.members.map((member) => ({
@@ -73,7 +74,7 @@ workspacesRouter.get('/', async (request, response, next) => {
   try {
     const workspaces = await Workspace.find({ 'members.userId': request.authUser!.id })
       .sort({ updatedAt: -1 })
-      .select('workspaceName description ownerId members createdAt updatedAt')
+      .select('workspaceName workspaceType description ownerId members createdAt updatedAt')
     response.json({ workspaces: workspaces.map(workspaceResponse) })
   } catch (error) {
     next(error)

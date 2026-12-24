@@ -73,7 +73,7 @@ export function DashboardPage() {
           <section className="metrics-grid" aria-label="Workspace summary">
             <MetricCard title="Documents" value={documentsQuery.isSuccess ? String(documents.length) : '—'} icon={<FileText />} />
             <MetricCard title="Workspace members" value={String(currentWorkspace.members.length)} icon={<Users />} />
-            <MetricCard title="Recent activity" value={activityQuery.isSuccess ? String(activities.length) : '—'} icon={<Clock3 />} />
+            <MetricCard title="Recent activity" value={activityQuery.isSuccess ? String(activityQuery.data.pagination.total) : '—'} icon={<Clock3 />} />
           </section>
 
           <div className="dashboard-grid">

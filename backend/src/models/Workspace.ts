@@ -2,6 +2,8 @@ import { Schema, model, Types } from 'mongoose'
 
 export const workspaceRoles = ['OWNER', 'ADMIN', 'EDITOR', 'VIEWER'] as const
 export type WorkspaceRole = typeof workspaceRoles[number]
+export const workspaceTypes = ['COMPANY_TEAM', 'PERSONAL'] as const
+export type WorkspaceType = typeof workspaceTypes[number]
 
 const memberSchema = new Schema({
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -18,6 +20,7 @@ const invitationSchema = new Schema({
 
 const workspaceSchema = new Schema({
   workspaceName: { type: String, required: true, trim: true, maxlength: 80 },
+  workspaceType: { type: String, enum: workspaceTypes, required: true, default: 'COMPANY_TEAM' },
   description: { type: String, trim: true, maxlength: 500, default: '' },
   ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   members: { type: [memberSchema], required: true, default: [] },
@@ -34,6 +37,7 @@ export interface WorkspaceMemberRecord {
 
 export interface WorkspaceRecord {
   workspaceName: string
+  workspaceType: WorkspaceType
   description: string
   ownerId: Types.ObjectId
   members: WorkspaceMemberRecord[]
