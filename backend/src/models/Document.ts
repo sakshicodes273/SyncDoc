@@ -1,5 +1,10 @@
 import { Schema, model, Types } from 'mongoose'
-import { validateAst } from '../lib/document-json.js'
+import {
+  validateAst,
+  validateAstBulkOperations,
+  validateAstDocuments,
+  validateAstUpdate,
+} from '../lib/document-json.js'
 
 export interface DocumentRecord {
   workspaceId: Types.ObjectId
@@ -31,6 +36,36 @@ export interface DocumentRevisionRecord {
   createdAt: Date
 }
 
+const astUpdateOperations: Array<
+  'findOneAndUpdate' | 'findOneAndReplace' | 'updateOne' | 'updateMany' | 'replaceOne'
+> = [
+  'findOneAndUpdate',
+  'findOneAndReplace',
+  'updateOne',
+  'updateMany',
+  'replaceOne',
+]
+
+function addAstValidation(schema: Schema) {
+  schema.pre('save', function validateAstBeforeSave() {
+    if (!validateAst(this.content)) {
+      throw new Error('Invalid ProseMirror document JSON.')
+    }
+  })
+
+  schema.pre(astUpdateOperations, function validateAstBeforeQueryUpdate() {
+    validateAstUpdate(this.getUpdate())
+  })
+
+  schema.pre('insertMany', function validateAstBeforeInsertMany(documents) {
+    validateAstDocuments(documents)
+  })
+
+  schema.pre('bulkWrite', function validateAstBeforeBulkWrite(operations) {
+    validateAstBulkOperations(operations)
+  })
+}
+
 const documentSchema = new Schema({
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true, index: true },
   title: { type: String, required: true, trim: true, maxlength: 200 },
@@ -40,11 +75,7 @@ const documentSchema = new Schema({
   updatedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true })
 
-documentSchema.pre('save', function validateDocumentAst() {
-  if (!validateAst(this.content)) {
-    throw new Error('Invalid ProseMirror document JSON.')
-  }
-})
+addAstValidation(documentSchema)
 
 documentSchema.index({ workspaceId: 1, updatedAt: -1 })
 
@@ -66,6 +97,8 @@ const documentRevisionSchema = new Schema({
   },
   createdAt: { type: Date, required: true, default: Date.now },
 }, { versionKey: false })
+
+addAstValidation(documentRevisionSchema)
 
 documentRevisionSchema.index({ documentId: 1, revision: 1 }, { unique: true })
 documentRevisionSchema.index({ documentId: 1, createdAt: -1 })

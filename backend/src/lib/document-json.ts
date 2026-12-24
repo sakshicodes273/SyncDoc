@@ -21,6 +21,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+const invalidAstMessage = 'Invalid ProseMirror document JSON.'
+
 export function validateAst(value: unknown): boolean {
   if (!isRecord(value) || value.type !== 'doc') return false
 
@@ -41,6 +43,62 @@ export function validateAst(value: unknown): boolean {
   }
 
   return visit(value, 0)
+}
+
+function validateAstUpdatePath(path: string, value: unknown): void {
+  if (path === 'content') {
+    if (!validateAst(value)) throw new Error(invalidAstMessage)
+    return
+  }
+  if (path.startsWith('content.')) throw new Error(invalidAstMessage)
+}
+
+export function validateAstUpdate(update: unknown): void {
+  if (Array.isArray(update)) throw new Error(invalidAstMessage)
+  if (!isRecord(update)) return
+
+  for (const [operator, values] of Object.entries(update)) {
+    if (!operator.startsWith('$')) {
+      validateAstUpdatePath(operator, values)
+      continue
+    }
+    if (!isRecord(values)) {
+      continue
+    }
+
+    for (const [path, value] of Object.entries(values)) {
+      validateAstUpdatePath(path, value)
+      if (operator === '$rename' && typeof value === 'string') {
+        validateAstUpdatePath(value, undefined)
+      }
+    }
+  }
+}
+
+export function validateAstDocuments(documents: unknown): void {
+  const entries = Array.isArray(documents) ? documents : [documents]
+  for (const entry of entries) {
+    if (!isRecord(entry) || !validateAst(entry.content)) {
+      throw new Error(invalidAstMessage)
+    }
+  }
+}
+
+export function validateAstBulkOperations(operations: unknown): void {
+  if (!Array.isArray(operations)) throw new Error(invalidAstMessage)
+
+  for (const operation of operations) {
+    if (!isRecord(operation)) throw new Error(invalidAstMessage)
+    if (isRecord(operation.insertOne)) {
+      validateAstDocuments(operation.insertOne.document)
+    } else if (isRecord(operation.replaceOne)) {
+      validateAstDocuments(operation.replaceOne.replacement)
+    } else if (isRecord(operation.updateOne)) {
+      validateAstUpdate(operation.updateOne.update)
+    } else if (isRecord(operation.updateMany)) {
+      validateAstUpdate(operation.updateMany.update)
+    }
+  }
 }
 
 export function isDocumentJson(value: unknown): boolean {
