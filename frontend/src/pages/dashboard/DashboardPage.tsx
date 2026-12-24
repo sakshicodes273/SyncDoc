@@ -16,18 +16,12 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
+import { ActivityEventIcon } from '../../components/common/ActivityEventIcon'
 import type { DashboardOutletContext } from '../../components/layout/DashboardLayout'
 import { activityApi, documentApi } from '../../lib/api'
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
-}
-
-function activityTone(action: string): 'blue' | 'green' | 'purple' | 'amber' {
-  if (action.includes('COMMENT')) return 'purple'
-  if (action.includes('MEMBER')) return 'amber'
-  if (action.includes('UPDATED') || action.includes('REVISION')) return 'green'
-  return 'blue'
 }
 
 export function DashboardPage() {
@@ -103,7 +97,7 @@ export function DashboardPage() {
           <section className="metrics-grid" aria-label="Workspace summary">
             <MetricCard tone="blue" title="Documents" value={documentsQuery.isSuccess ? String(documents.length) : '—'} icon={<FileText />} />
             <MetricCard tone="green" title="Workspace members" value={String(currentWorkspace.members.length)} icon={<Users />} />
-            <MetricCard tone="purple" title="Recent activity" value={activityQuery.isSuccess ? String(activityQuery.data.pagination.total) : '—'} icon={<Clock3 />} />
+            <MetricCard tone="purple" title="Recent activity" value={activityQuery.isSuccess ? String(activityQuery.data.pagination.total) : '—'} icon={<Activity />} />
           </section>
 
           <div className="dashboard-grid">
@@ -164,7 +158,7 @@ export function DashboardPage() {
                 <div className="activity-list">
                   {activities.map((activity) => (
                     <div className="activity-item" key={activity.id}>
-                      <span className={`activity-marker activity-marker-${activityTone(activity.action)}`}><Clock3 size={14} /></span>
+                      <ActivityEventIcon action={activity.action} className="activity-marker" />
                       <div className="activity-copy">
                         <p><strong>{activity.action.replaceAll('_', ' ').toLowerCase()}</strong></p>
                         <span>{formatDate(activity.createdAt)}</span>

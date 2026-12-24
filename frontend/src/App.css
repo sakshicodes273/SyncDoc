@@ -1311,22 +1311,22 @@
   border-radius: 7px;
 }
 
-.activity-marker-blue {
+.activity-tone-blue {
   background: #e1efff;
   color: #3478d5;
 }
 
-.activity-marker-green {
+.activity-tone-green {
   background: #def5e7;
   color: #238a59;
 }
 
-.activity-marker-purple {
+.activity-tone-purple {
   background: #eee7ff;
   color: #7956cf;
 }
 
-.activity-marker-amber {
+.activity-tone-amber {
   background: #fff0dc;
   color: #b77828;
 }
@@ -4194,8 +4194,6 @@
   flex: 0 0 auto;
   place-items: center;
   border-radius: 8px;
-  background: var(--blue-soft);
-  color: var(--blue);
 }
 
 .workspace-activity-row > div {

@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, Building2, Clock3, FileText, LockKeyhole, Plus, Search, ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { Activity, Building2, FileText, LockKeyhole, Plus, Search, ShieldCheck, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
+import { ActivityEventIcon } from '../components/common/ActivityEventIcon'
 import type { DashboardOutletContext } from '../components/layout/DashboardLayout'
 import {
   activityApi,
@@ -289,7 +290,7 @@ export function WorkspaceManagementPage() {
                   const title = typeof activity.metadata.title === 'string' ? activity.metadata.title : ''
                   return (
                     <article className="workspace-activity-row" key={activity.id}>
-                      <span className="workspace-activity-icon"><Clock3 size={15} /></span>
+                      <ActivityEventIcon action={activity.action} className="workspace-activity-icon" size={15} />
                       <div><strong>{actor} {activity.action.replaceAll('_', ' ').toLowerCase()}</strong><small>{title ? `${title} · ` : ''}{formatDate(activity.createdAt)}</small></div>
                     </article>
                   )
