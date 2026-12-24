@@ -1,4 +1,15 @@
-import { ArrowRight, Clock3, FileText, Plus, Users } from 'lucide-react'
+import {
+  Activity,
+  ArrowRight,
+  Bell,
+  Clock3,
+  FileText,
+  MessageSquareText,
+  Plus,
+  Settings2,
+  ShieldCheck,
+  Users,
+} from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
@@ -25,6 +36,16 @@ export function DashboardPage() {
 
   const documents = documentsQuery.data?.documents ?? []
   const activities = activityQuery.data?.activities ?? []
+  const workspaceViews = [
+    { title: 'Documents', description: 'Browse workspace documents', to: '/workspace/documents', icon: <FileText /> },
+    { title: 'Team workspace', description: 'Manage members and roles', to: '/workspace/team', icon: <Users /> },
+    { title: 'Comments & suggestions', description: 'Review document feedback', to: '/workspace/comments', icon: <MessageSquareText /> },
+    { title: 'Activity timeline', description: 'See recent workspace updates', to: '/workspace/activity', icon: <Activity /> },
+    { title: 'Audit logs', description: 'Review workspace audit events', to: '/workspace/audit', icon: <ShieldCheck /> },
+    { title: 'Notifications', description: 'View your recent updates', to: '/workspace/notifications', icon: <Bell /> },
+    { title: 'Notification settings', description: 'Choose which updates to receive', to: '/workspace/settings/notifications', icon: <Settings2 /> },
+    { title: 'Workspace settings', description: 'Manage workspace details', to: '/workspace/settings', icon: <Settings2 /> },
+  ]
 
   return (
     <div className="dashboard-page">
@@ -124,6 +145,23 @@ export function DashboardPage() {
               )}
             </section>
           </div>
+
+          <section className="quick-access-section" aria-label="Workspace views">
+            <div className="section-title-row">
+              <div><h2>Quick access</h2><p>Jump to any workspace view</p></div>
+            </div>
+            <div className="quick-access-grid">
+              {workspaceViews.map((view) => (
+                <OverviewViewCard
+                  key={view.to}
+                  title={view.title}
+                  description={view.description}
+                  to={view.to}
+                  icon={view.icon}
+                />
+              ))}
+            </div>
+          </section>
         </>
       )}
     </div>
@@ -136,5 +174,28 @@ function MetricCard({ title, value, icon }: { title: string; value: string; icon
       <div className="metric-top"><span>{title}</span><span className="metric-icon">{icon}</span></div>
       <div className="metric-value">{value}</div>
     </article>
+  )
+}
+
+function OverviewViewCard({
+  title,
+  description,
+  to,
+  icon,
+}: {
+  title: string
+  description: string
+  to: string
+  icon: ReactNode
+}) {
+  return (
+    <Link to={to} className="quick-folder-card">
+      <div className="quick-folder-top">
+        <span className="folder-icon folder-blue">{icon}</span>
+        <ArrowRight size={16} className="folder-more" />
+      </div>
+      <strong>{title}</strong>
+      <small>{description}</small>
+    </Link>
   )
 }
