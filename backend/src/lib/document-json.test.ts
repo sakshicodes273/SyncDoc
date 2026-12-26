@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  countMissingBlockIds,
   emptyDocumentJson,
   isDocumentJson,
   normalizeDocumentJson,
@@ -53,6 +54,26 @@ describe('backend document JSON validation', () => {
     expect(second).toEqual(first)
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids.every((id) => typeof id === 'string' && id.length > 0)).toBe(true)
+  })
+
+  it('counts missing block IDs recursively', () => {
+    const document = {
+      type: 'doc',
+      content: [{
+        type: 'blockquote',
+        attrs: { id: 'quote-1' },
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'Missing' }] },
+          { type: 'bulletList', attrs: { id: 'list-1' }, content: [{
+            type: 'listItem',
+            attrs: { id: 'item-1' },
+            content: [{ type: 'paragraph', attrs: { id: 'nested-1' } }],
+          }] },
+        ],
+      }],
+    }
+
+    expect(countMissingBlockIds(document)).toBe(1)
   })
 
   it('traces parent, child, and sibling order relationships recursively', () => {

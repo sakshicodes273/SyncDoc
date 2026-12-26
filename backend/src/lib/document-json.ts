@@ -181,6 +181,26 @@ export function normalizeDocumentJson(value: unknown): Record<string, unknown> {
   return document
 }
 
+export function countMissingBlockIds(value: unknown): number {
+  if (!isDocumentJson(value)) return 0
+
+  let count = 0
+  function visit(node: Record<string, unknown>): void {
+    if (blockTypes.has(String(node.type))) {
+      const attrs = isRecord(node.attrs) ? node.attrs : {}
+      if (typeof attrs.id !== 'string' || attrs.id.length === 0) count += 1
+    }
+    if (Array.isArray(node.content)) {
+      node.content.forEach((child) => {
+        if (isRecord(child)) visit(child)
+      })
+    }
+  }
+
+  if (isRecord(value)) visit(value)
+  return count
+}
+
 export interface BlockRelationship {
   nodeId: string
   parentId?: string
