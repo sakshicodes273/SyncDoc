@@ -23,6 +23,7 @@ vi.mock('../models/Document.js', () => ({
 }))
 
 import { saveDocumentWithRevision } from './document-revision-write.js'
+import { normalizeDocumentJson } from './document-json.js'
 
 const documentId = { toString: () => 'document-id' } as unknown as Types.ObjectId
 const workspaceId = { toString: () => 'workspace-id' } as unknown as Types.ObjectId
@@ -72,7 +73,7 @@ describe('document revision writes', () => {
     const [filter, update, options] = mocks.revisionFindOneAndUpdate.mock.calls[0]!
     expect(filter).toEqual({ documentId, revision: 5 })
     expect(update.$setOnInsert.revision).toBe(5)
-    expect(update.$setOnInsert.content).toEqual(input().content)
+    expect(update.$setOnInsert.content).toEqual(normalizeDocumentJson(input().content))
     expect(options).toMatchObject({ upsert: true })
   })
 

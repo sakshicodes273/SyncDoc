@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyDocumentJson, isDocumentJson, validateAst } from './document-json.js'
+import { emptyDocumentJson, isDocumentJson, normalizeDocumentJson, validateAst } from './document-json.js'
 
 describe('backend document JSON validation', () => {
   it('accepts structured ProseMirror JSON', () => {
@@ -27,5 +27,25 @@ describe('backend document JSON validation', () => {
       type: 'doc',
       content: [{ type: 'paragraph', content: [{ type: 'unsupported' }] }],
     })).toBe(false)
+  })
+
+  it('repairs missing and duplicate block IDs deterministically', () => {
+    const document = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', attrs: { id: 'copied-id' }, content: [{ type: 'text', text: 'Pasted' }] },
+        { type: 'paragraph', attrs: { id: 'copied-id' }, content: [{ type: 'text', text: 'Pasted' }] },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Heading' }] },
+      ],
+    }
+
+    const first = normalizeDocumentJson(document)
+    const second = normalizeDocumentJson(document)
+    const content = first.content as Record<string, unknown>[]
+    const ids = content.map((node) => (node.attrs as Record<string, unknown>).id)
+
+    expect(second).toEqual(first)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids.every((id) => typeof id === 'string' && id.length > 0)).toBe(true)
   })
 })

@@ -5,7 +5,7 @@ import { authenticate } from '../middleware/authenticate.js'
 import { requireDatabase } from '../middleware/require-database.js'
 import { requireWorkspacePermission } from '../middleware/require-workspace-permission.js'
 import { validateBody } from '../middleware/validate-request.js'
-import { emptyDocumentJson, isDocumentJson } from '../lib/document-json.js'
+import { emptyDocumentJson, isDocumentJson, normalizeDocumentJson } from '../lib/document-json.js'
 import { saveDocumentWithRevision } from '../lib/document-revision-write.js'
 import { Document, DocumentRevision } from '../models/Document.js'
 import { recordActivity, recordAudit } from '../services/tracking.js'
@@ -65,7 +65,7 @@ documentsRouter.post(
     try {
       const workspaceId = new Types.ObjectId(workspaceIdFrom(request.params))
       const updatedBy = new Types.ObjectId(request.authUser!.id)
-      const content = request.body.content ?? emptyDocumentJson()
+      const content = normalizeDocumentJson(request.body.content ?? emptyDocumentJson())
       const document = await Document.create({
         workspaceId,
         title: request.body.title,
@@ -180,7 +180,10 @@ documentsRouter.patch(
         return
       }
 
-      const contentChanged = content !== undefined && JSON.stringify(content) !== JSON.stringify(current.content)
+      const normalizedCurrentContent = normalizeDocumentJson(current.content)
+      const normalizedContent = content !== undefined ? normalizeDocumentJson(content) : normalizedCurrentContent
+      const contentChanged = normalizedContent !== undefined
+        && JSON.stringify(normalizedContent) !== JSON.stringify(normalizedCurrentContent)
       const nextTitle = title ?? current.title
       if (!contentChanged && nextTitle === current.title) {
         response.json({ document: documentResponse(current) })
@@ -193,7 +196,7 @@ documentsRouter.patch(
           documentId: current._id,
           workspaceId: current.workspaceId,
           expectedRevision: expectedRevision,
-          content,
+          content: normalizedContent,
           title: nextTitle,
           schemaVersion: current.schemaVersion,
           updatedBy,
@@ -255,6 +258,7 @@ documentsRouter.patch(
         {
           $set: {
             title: nextTitle,
+            content: normalizedCurrentContent,
             updatedBy,
           },
         },

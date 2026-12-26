@@ -17,6 +17,22 @@ const supportedTypes = new Set([
   'image',
 ])
 
+const blockTypes = new Set([
+  'paragraph',
+  'heading',
+  'blockquote',
+  'codeBlock',
+  'bulletList',
+  'orderedList',
+  'listItem',
+  'horizontalRule',
+  'table',
+  'tableRow',
+  'tableCell',
+  'tableHeader',
+  'image',
+])
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -107,4 +123,60 @@ export function isDocumentJson(value: unknown): boolean {
 
 export function emptyDocumentJson(): Record<string, unknown> {
   return { type: 'doc', content: [{ type: 'paragraph' }] }
+}
+
+function hashString(value: string): string {
+  let hash = 2166136261
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(36)
+}
+
+function nodeSignature(node: Record<string, unknown>): string {
+  const attrs = isRecord(node.attrs)
+    ? Object.fromEntries(Object.entries(node.attrs).filter(([key]) => key !== 'id'))
+    : undefined
+  return JSON.stringify({
+    type: node.type,
+    attrs,
+    text: node.text,
+    marks: node.marks,
+  })
+}
+
+export function normalizeDocumentJson(value: unknown): Record<string, unknown> {
+  if (!isDocumentJson(value)) return emptyDocumentJson()
+
+  const document = JSON.parse(JSON.stringify(value)) as Record<string, unknown>
+  const usedIds = new Set<string>()
+
+  function visit(node: Record<string, unknown>, path: number[]): void {
+    if (blockTypes.has(String(node.type))) {
+      const attrs = isRecord(node.attrs) ? node.attrs : {}
+      const existingId = typeof attrs.id === 'string' ? attrs.id : ''
+      let id = existingId
+      if (!id || usedIds.has(id)) {
+        const baseId = `sync-${String(node.type)}-${hashString(`${String(node.type)}|${path.join('.')}|${nodeSignature(node)}`)}`
+        id = baseId
+        let suffix = 1
+        while (usedIds.has(id)) {
+          id = `${baseId}-${suffix}`
+          suffix += 1
+        }
+      }
+      usedIds.add(id)
+      node.attrs = { ...attrs, id }
+    }
+
+    if (Array.isArray(node.content)) {
+      node.content.forEach((child, index) => {
+        if (isRecord(child)) visit(child, [...path, index])
+      })
+    }
+  }
+
+  visit(document, [])
+  return document
 }

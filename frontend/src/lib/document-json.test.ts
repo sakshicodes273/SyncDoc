@@ -53,6 +53,21 @@ describe('document JSON utilities', () => {
     expect(second).toEqual(first)
   })
 
+  it('assigns unique IDs to identical pasted or duplicated blocks', () => {
+    const normalized = normalizeDocumentJson({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', attrs: { id: 'copied-block' }, content: [{ type: 'text', text: 'Same text' }] },
+        { type: 'paragraph', attrs: { id: 'copied-block' }, content: [{ type: 'text', text: 'Same text' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Same text' }] },
+      ],
+    })
+    const ids = normalized.content?.map((node) => node.attrs?.id) ?? []
+
+    expect(new Set(ids).size).toBe(3)
+    expect(ids.every((id) => typeof id === 'string' && id.length > 0)).toBe(true)
+  })
+
   it('handles malformed JSON safely', () => {
     expect(deserializeDocumentJson('{broken').valid).toBe(false)
     expect(normalizeDocumentJson({ type: 'paragraph' }).type).toBe('doc')

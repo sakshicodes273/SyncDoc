@@ -1,5 +1,6 @@
 import mongoose, { Types, type HydratedDocument } from 'mongoose'
 import { Document, DocumentRevision, type DocumentRecord } from '../models/Document.js'
+import { normalizeDocumentJson } from './document-json.js'
 
 interface RevisionWriteInput {
   documentId: Types.ObjectId
@@ -39,7 +40,7 @@ function revisionSetOnInsert(input: RevisionWriteInput) {
     documentId: input.documentId,
     workspaceId: input.workspaceId,
     revision: input.expectedRevision + 1,
-    content: input.content,
+    content: normalizeDocumentJson(input.content),
     schemaVersion: input.schemaVersion,
     updatedBy: input.updatedBy,
     metadata: {
@@ -54,6 +55,8 @@ function revisionSetOnInsert(input: RevisionWriteInput) {
 export async function saveDocumentWithRevision(
   input: RevisionWriteInput,
 ): Promise<HydratedDocument<DocumentRecord> | null> {
+  const normalizedContent = normalizeDocumentJson(input.content)
+  const normalizedPreviousContent = normalizeDocumentJson(input.previousContent)
   const filter = {
     _id: input.documentId,
     workspaceId: input.workspaceId,
@@ -62,7 +65,7 @@ export async function saveDocumentWithRevision(
   const update = {
     $set: {
       title: input.title,
-      content: input.content,
+      content: normalizedContent,
       updatedBy: input.updatedBy,
     },
     $inc: { revision: 1 },
@@ -107,7 +110,7 @@ export async function saveDocumentWithRevision(
         },
         {
           $set: {
-            content: input.previousContent,
+            content: normalizedPreviousContent,
             title: input.previousTitle,
             updatedBy: input.previousUpdatedBy,
           },
