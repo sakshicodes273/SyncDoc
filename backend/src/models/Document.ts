@@ -1,5 +1,7 @@
 import { Schema, model, Types } from 'mongoose'
 import {
+  normalizeDocumentJson,
+  traceBlockRelationships,
   validateAst,
   validateAstBulkOperations,
   validateAstDocuments,
@@ -51,6 +53,8 @@ function addAstValidation(schema: Schema) {
     if (!validateAst(this.content)) {
       throw new Error('Invalid ProseMirror document JSON.')
     }
+    this.content = normalizeDocumentJson(this.content)
+    traceBlockRelationships(this.content)
   })
 
   schema.pre(astUpdateOperations, function validateAstBeforeQueryUpdate() {

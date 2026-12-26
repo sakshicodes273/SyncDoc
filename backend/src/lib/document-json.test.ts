@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { emptyDocumentJson, isDocumentJson, normalizeDocumentJson, validateAst } from './document-json.js'
+import {
+  emptyDocumentJson,
+  isDocumentJson,
+  normalizeDocumentJson,
+  traceBlockRelationships,
+  validateAst,
+} from './document-json.js'
 
 describe('backend document JSON validation', () => {
   it('accepts structured ProseMirror JSON', () => {
@@ -47,5 +53,40 @@ describe('backend document JSON validation', () => {
     expect(second).toEqual(first)
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids.every((id) => typeof id === 'string' && id.length > 0)).toBe(true)
+  })
+
+  it('traces parent, child, and sibling order relationships recursively', () => {
+    const document = normalizeDocumentJson({
+      type: 'doc',
+      content: [{
+        type: 'blockquote',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'Child one' }] },
+          { type: 'bulletList', content: [{
+            type: 'listItem',
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Nested child' }] }],
+          }] },
+        ],
+      }],
+    })
+
+    const relationships = traceBlockRelationships(document)
+    const blockquote = relationships.find((entry) => entry.type === 'blockquote')!
+    const paragraph = relationships.find((entry) =>
+      entry.type === 'paragraph' && entry.path.join('.') === '0.0')!
+    const bulletList = relationships.find((entry) => entry.type === 'bulletList')!
+    const listItem = relationships.find((entry) => entry.type === 'listItem')!
+    const nestedParagraph = relationships.find((entry) =>
+      entry.type === 'paragraph' && entry.path.join('.') === '0.1.0.0')
+
+    expect(blockquote.parentId).toBeUndefined()
+    expect(blockquote.order).toBe(0)
+    expect(blockquote.childIds).toHaveLength(2)
+    expect(paragraph.parentId).toBe(blockquote.nodeId)
+    expect(paragraph.order).toBe(0)
+    expect(bulletList.parentId).toBe(blockquote.nodeId)
+    expect(bulletList.order).toBe(1)
+    expect(listItem.parentId).toBe(bulletList.nodeId)
+    expect(nestedParagraph?.parentId).toBe(listItem.nodeId)
   })
 })

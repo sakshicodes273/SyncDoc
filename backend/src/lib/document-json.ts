@@ -180,3 +180,70 @@ export function normalizeDocumentJson(value: unknown): Record<string, unknown> {
   visit(document, [])
   return document
 }
+
+export interface BlockRelationship {
+  nodeId: string
+  parentId?: string
+  childIds: string[]
+  order: number
+  path: number[]
+  type: string
+}
+
+export function traceBlockRelationships(value: unknown): BlockRelationship[] {
+  if (!isDocumentJson(value)) return []
+
+  const relationships: BlockRelationship[] = []
+
+  function visit(
+    node: Record<string, unknown>,
+    path: number[],
+    parentId?: string,
+  ): void {
+    if (!blockTypes.has(String(node.type))) {
+      if (Array.isArray(node.content)) {
+        node.content.forEach((child, index) => {
+          if (isRecord(child)) visit(child, [...path, index], parentId)
+        })
+      }
+      return
+    }
+
+    const attrs = isRecord(node.attrs) ? node.attrs : {}
+    const nodeId = typeof attrs.id === 'string' && attrs.id.length > 0
+      ? attrs.id
+      : undefined
+    if (!nodeId) return
+
+    const childIds: string[] = []
+    const content = Array.isArray(node.content) ? node.content : []
+    content.forEach((child) => {
+      if (!isRecord(child) || !blockTypes.has(String(child.type))) return
+      const childAttrs = isRecord(child.attrs) ? child.attrs : {}
+      if (typeof childAttrs.id === 'string' && childAttrs.id.length > 0) {
+        childIds.push(childAttrs.id)
+      }
+    })
+
+    relationships.push({
+      nodeId,
+      ...(parentId ? { parentId } : {}),
+      childIds,
+      order: path.at(-1) ?? 0,
+      path,
+      type: String(node.type),
+    })
+
+    content.forEach((child, index) => {
+      if (isRecord(child)) visit(child, [...path, index], nodeId)
+    })
+  }
+
+  if (isRecord(value) && Array.isArray(value.content)) {
+    value.content.forEach((child, index) => {
+      if (isRecord(child)) visit(child, [index])
+    })
+  }
+
+  return relationships
+}
