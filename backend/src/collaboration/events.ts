@@ -25,26 +25,29 @@ export interface CollaborationErrorPayload {
   documentId?: string
 }
 
-export interface DocumentSyncPayload {
+export interface DocumentSyncMetadata {
   documentId: string
-  state: number[]
   version: number
   revision: number
   updatedAt: string
   presence: PresenceUser[]
 }
 
+export interface DocumentSyncPayload extends DocumentSyncMetadata {
+  message: Uint8Array
+}
+
 export interface DocumentJoinResponse {
   ok: boolean
-  sync?: DocumentSyncPayload
+  sync?: DocumentSyncMetadata
   error?: CollaborationErrorPayload
 }
 
 export interface ServerToClientEvents {
   'document:sync': (payload: DocumentSyncPayload) => void
-  'document:change': (payload: {
+  'document:update': (payload: {
     documentId: string
-    update: number[]
+    update: Uint8Array
     version: number
   }) => void
   'document:persisted': (payload: {
@@ -92,13 +95,11 @@ export interface ClientToServerEvents {
   ) => void
   'document:leave': (payload: { documentId: string }) => void
   'document:sync': (
-    payload: { documentId: string },
-    acknowledge: (response: DocumentJoinResponse) => void,
+    payload: { documentId: string; message: Uint8Array },
   ) => void
-  'document:change': (payload: {
+  'document:update': (payload: {
     documentId: string
-    update: number[]
-    version: number
+    update: Uint8Array
   }) => void
   'presence:update': (payload: {
     documentId: string

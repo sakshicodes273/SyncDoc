@@ -3,6 +3,9 @@ import jwt from 'jsonwebtoken'
 import { Types } from 'mongoose'
 import { Server, type Socket } from 'socket.io'
 import { z } from 'zod'
+import * as decoding from 'lib0/decoding'
+import * as encoding from 'lib0/encoding'
+import * as syncProtocol from 'y-protocols/sync'
 import * as Y from 'yjs'
 import { prosemirrorJSONToYDoc, yXmlFragmentToProsemirrorJSON } from 'y-prosemirror'
 import { env } from '../config/env.js'
@@ -24,7 +27,7 @@ import {
   type CollaborationStatus,
   type CursorPosition,
   type DocumentJoinResponse,
-  type DocumentSyncPayload,
+  type DocumentSyncMetadata,
   type PresenceUser,
   type ServerToClientEvents,
 } from './events.js'
@@ -57,6 +60,11 @@ interface DocumentModelRecord extends DocumentRecord {
   _id: Types.ObjectId
 }
 
+interface CollaborationUpdateOrigin {
+  socketId: string
+  userId: string
+}
+
 const joinPayloadSchema = z.object({
   workspaceId: z.string().min(1),
   documentId: z.string().min(1),
@@ -66,10 +74,14 @@ const documentPayloadSchema = z.object({
   documentId: z.string().min(1),
 })
 
-const changePayloadSchema = z.object({
+const syncMessagePayloadSchema = z.object({
   documentId: z.string().min(1),
-  update: z.array(z.number().int().min(0).max(255)).max(2_000_000),
-  version: z.number().int().min(0),
+  message: z.instanceof(Uint8Array).refine((message) => message.byteLength <= 2_000_000),
+})
+
+const updatePayloadSchema = z.object({
+  documentId: z.string().min(1),
+  update: z.instanceof(Uint8Array).refine((update) => update.byteLength <= 2_000_000),
 })
 
 const presencePayloadSchema = z.object({
@@ -272,15 +284,25 @@ export function attachCollaborationServer(httpServer: HttpServer): Server<
     })
   }
 
-  function syncPayload(state: CollaborationDocumentState): DocumentSyncPayload {
+  function syncPayload(state: CollaborationDocumentState): DocumentSyncMetadata {
     return {
       documentId: state.documentId,
-      state: Array.from(Y.encodeStateAsUpdate(state.ydoc)),
       version: state.version,
       revision: state.revision,
       updatedAt: state.updatedAt,
       presence: presenceFor(state.documentId),
     }
+  }
+
+  function sendSyncMessage(
+    socket: CollaborationSocket,
+    state: CollaborationDocumentState,
+    message: Uint8Array,
+  ): void {
+    socket.emit('document:sync', {
+      ...syncPayload(state),
+      message,
+    })
   }
 
   function createDocumentState(document: DocumentModelRecord): CollaborationDocumentState {
@@ -305,6 +327,17 @@ export function attachCollaborationServer(httpServer: HttpServer): Server<
     ydoc.on('update', (_update, origin) => {
       if (origin === 'server-reload') return
       schedulePersistence(state)
+      if (!origin || typeof origin !== 'object' || !('socketId' in origin) || !('userId' in origin)) {
+        return
+      }
+      const updateOrigin = origin as CollaborationUpdateOrigin
+      state.version += 1
+      state.updatedBy = updateOrigin.userId
+      io.to(roomName(state.documentId)).except(updateOrigin.socketId).emit('document:update', {
+        documentId: state.documentId,
+        update: _update,
+        version: state.version,
+      })
     })
 
     documentStates.set(state.documentId, state)
@@ -323,7 +356,7 @@ export function attachCollaborationServer(httpServer: HttpServer): Server<
     const fragment = state.ydoc.getXmlFragment('default')
     state.ydoc.transact(() => {
       fragment.delete(0, fragment.length)
-    })
+    }, 'server-reload')
     Y.applyUpdate(
       state.ydoc,
       Y.encodeStateAsUpdate(replacement),
@@ -335,7 +368,12 @@ export function attachCollaborationServer(httpServer: HttpServer): Server<
     state.updatedAt = document.updatedAt.toISOString()
     state.updatedBy = document.updatedBy.toString()
     state.version += 1
-    io.to(roomName(state.documentId)).emit('document:sync', syncPayload(state))
+    const encoder = encoding.createEncoder()
+    syncProtocol.writeSyncStep2(encoder, state.ydoc)
+    io.to(roomName(state.documentId)).emit('document:sync', {
+      ...syncPayload(state),
+      message: encoding.toUint8Array(encoder),
+    })
   }
 
   async function persistState(state: CollaborationDocumentState): Promise<void> {
@@ -545,22 +583,59 @@ export function attachCollaborationServer(httpServer: HttpServer): Server<
       leaveCurrentDocument(socket)
     })
 
-    socket.on('document:sync', async (payload, acknowledge) => {
-      const parsed = documentPayloadSchema.safeParse(payload)
+    socket.on('document:sync', (payload) => {
+      const parsed = syncMessagePayloadSchema.safeParse(payload)
       if (!parsed.success || parsed.data.documentId !== socket.data.documentId) {
-        acknowledgeError(acknowledge, 'INVALID_PAYLOAD', 'Invalid document sync request.', parsed.success ? parsed.data.documentId : undefined)
+        sendError(socket, 'INVALID_PAYLOAD', 'Invalid document sync request.', parsed.success ? parsed.data.documentId : undefined)
         return
       }
       const state = documentStates.get(parsed.data.documentId)
       if (!state) {
-        acknowledgeError(acknowledge, 'DOCUMENT_UNAVAILABLE', 'The document is not available.', parsed.data.documentId)
+        sendError(socket, 'DOCUMENT_UNAVAILABLE', 'The document is not available.', parsed.data.documentId)
         return
       }
-      acknowledge({ ok: true, sync: syncPayload(state) })
+      try {
+        const decoder = decoding.createDecoder(parsed.data.message)
+        const messageType = decoding.peekVarUint(decoder)
+        if (
+          messageType !== syncProtocol.messageYjsSyncStep1
+          && !socket.data.canWrite
+        ) {
+          sendError(socket, 'FORBIDDEN', 'You do not have permission to edit this document.', parsed.data.documentId)
+          return
+        }
+
+        const encoder = encoding.createEncoder()
+        syncProtocol.readSyncMessage(
+          decoder,
+          encoder,
+          state.ydoc,
+          {
+            socketId: socket.id,
+            userId: socket.data.authUser!.id,
+          } satisfies CollaborationUpdateOrigin,
+          (error) => {
+            throw error
+          },
+        )
+        if (decoding.hasContent(decoder)) {
+          throw new Error('Unexpected trailing data in Yjs sync message.')
+        }
+        if (encoding.length(encoder) > 0) {
+          sendSyncMessage(socket, state, encoding.toUint8Array(encoder))
+        }
+        if (messageType === syncProtocol.messageYjsSyncStep1) {
+          const step1Encoder = encoding.createEncoder()
+          syncProtocol.writeSyncStep1(step1Encoder, state.ydoc)
+          sendSyncMessage(socket, state, encoding.toUint8Array(step1Encoder))
+        }
+      } catch {
+        sendError(socket, 'INVALID_PAYLOAD', 'The Yjs sync message could not be applied.', parsed.data.documentId)
+      }
     })
 
-    socket.on('document:change', (payload) => {
-      const parsed = changePayloadSchema.safeParse(payload)
+    socket.on('document:update', (payload) => {
+      const parsed = updatePayloadSchema.safeParse(payload)
       if (!parsed.success) {
         sendError(socket, 'INVALID_PAYLOAD', 'Invalid document update.')
         return
@@ -577,19 +652,10 @@ export function attachCollaborationServer(httpServer: HttpServer): Server<
       }
 
       try {
-        const stale = parsed.data.version !== state.version
-        Y.applyUpdate(state.ydoc, Uint8Array.from(parsed.data.update), 'socket')
-        state.version += 1
-        state.updatedBy = socket.data.authUser!.id
-        socket.to(roomName(documentId)).emit('document:change', {
-          documentId,
-          update: parsed.data.update,
-          version: state.version,
-        })
-        if (stale) {
-          sendError(socket, 'STALE_UPDATE', 'The document changed while you were offline. Synchronizing current state.', documentId)
-          socket.emit('document:sync', syncPayload(state))
-        }
+        Y.applyUpdate(state.ydoc, parsed.data.update, {
+          socketId: socket.id,
+          userId: socket.data.authUser!.id,
+        } satisfies CollaborationUpdateOrigin)
       } catch {
         sendError(socket, 'INVALID_PAYLOAD', 'The document update could not be applied.', documentId)
       }

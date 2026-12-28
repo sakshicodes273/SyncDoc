@@ -4,6 +4,9 @@ import jwt from 'jsonwebtoken'
 import mongoose, { Types } from 'mongoose'
 import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as decoding from 'lib0/decoding'
+import * as encoding from 'lib0/encoding'
+import * as syncProtocol from 'y-protocols/sync'
 import * as Y from 'yjs'
 import { yXmlFragmentToProsemirrorJSON } from 'y-prosemirror'
 import { env } from './config/env.js'
@@ -110,7 +113,6 @@ function joinDocument(client: Socket, workspace = workspaceId, document = docume
     ok: boolean
     sync?: {
       documentId: string
-      state: number[]
       version: number
       revision: number
       updatedAt: string
@@ -119,6 +121,57 @@ function joinDocument(client: Socket, workspace = workspaceId, document = docume
     error?: { code: string; message: string }
   }>((resolve) => {
     client.emit('document:join', { workspaceId: workspace, documentId: document }, resolve)
+  })
+}
+
+function synchronizeDocument(client: Socket, documentId: string, ydoc: Y.Doc): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let receivedStep1 = false
+    let receivedStep2 = false
+    const onSync = (payload: {
+      documentId: string
+      message: Uint8Array
+    }) => {
+      if (payload.documentId !== documentId) return
+      try {
+        const decoder = decoding.createDecoder(payload.message)
+        const messageType = syncProtocol.readSyncMessage(
+          decoder,
+          encoding.createEncoder(),
+          ydoc,
+          'socket',
+        )
+        if (decoding.hasContent(decoder)) {
+          throw new Error('Unexpected trailing data in Yjs sync message.')
+        }
+        if (messageType === syncProtocol.messageYjsSyncStep1) {
+          const response = encoding.createEncoder()
+          syncProtocol.writeSyncStep2(response, ydoc)
+          client.emit('document:sync', {
+            documentId,
+            message: encoding.toUint8Array(response),
+          })
+          receivedStep1 = true
+        } else if (messageType === syncProtocol.messageYjsSyncStep2) {
+          receivedStep2 = true
+        }
+        if (receivedStep1 && receivedStep2) {
+          client.off('document:sync', onSync)
+          resolve()
+        }
+      } catch (error) {
+        client.off('document:sync', onSync)
+        reject(error)
+      }
+    }
+
+    client.on('document:sync', onSync)
+    const request = encoding.createEncoder()
+    syncProtocol.writeSyncStep1(request, ydoc)
+    client.emit('document:sync', {
+      documentId,
+      message: encoding.toUint8Array(request),
+    })
   })
 }
 
@@ -179,6 +232,7 @@ describe('Socket.IO collaboration', () => {
     expect(response.ok).toBe(true)
     expect(response.sync?.documentId).toBe(documentId)
     expect(response.sync?.presence).toHaveLength(1)
+    expect(response.sync).not.toHaveProperty('state')
   })
 
   it('seeds the Yjs document with saved ProseMirror content', async () => {
@@ -187,7 +241,7 @@ describe('Socket.IO collaboration', () => {
     expect(response.ok).toBe(true)
 
     const ydoc = new Y.Doc()
-    Y.applyUpdate(ydoc, Uint8Array.from(response.sync!.state))
+    await synchronizeDocument(client, documentId, ydoc)
     expect(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment('default'))).toEqual(
       testDocument().content,
     )
@@ -212,14 +266,14 @@ describe('Socket.IO collaboration', () => {
       },
     }
     vi.mocked(Document.findOne).mockResolvedValue(secondDocument as never)
+    const firstYdoc = new Y.Doc()
+    await synchronizeDocument(client, documentId, firstYdoc)
     const secondJoin = await joinDocument(client, workspaceId, secondDocumentId)
+    const secondYdoc = new Y.Doc()
+    await synchronizeDocument(client, secondDocumentId, secondYdoc)
 
     expect(firstJoin.ok).toBe(true)
     expect(secondJoin.ok).toBe(true)
-    const firstYdoc = new Y.Doc()
-    const secondYdoc = new Y.Doc()
-    Y.applyUpdate(firstYdoc, Uint8Array.from(firstJoin.sync!.state))
-    Y.applyUpdate(secondYdoc, Uint8Array.from(secondJoin.sync!.state))
     expect(yXmlFragmentToProsemirrorJSON(firstYdoc.getXmlFragment('default'))).not.toEqual(
       yXmlFragmentToProsemirrorJSON(secondYdoc.getXmlFragment('default')),
     )
@@ -245,11 +299,13 @@ describe('Socket.IO collaboration', () => {
     const secondJoin = await joinDocument(second)
     expect(firstJoin.ok).toBe(true)
     expect(secondJoin.ok).toBe(true)
+    const firstYdoc = new Y.Doc()
+    await synchronizeDocument(first, documentId, firstYdoc)
+    const secondYdoc = new Y.Doc()
+    await synchronizeDocument(second, documentId, secondYdoc)
 
-    const changed = waitForEvent<{ update: number[]; version: number }>(second, 'document:change')
+    const changed = waitForEvent<{ update: Uint8Array; version: number }>(second, 'document:update')
     const collaborationError = waitForEvent<{ code: string; message: string }>(second, 'collaboration:error')
-    const ydoc = new Y.Doc()
-    Y.applyUpdate(ydoc, Uint8Array.from(firstJoin.sync!.state))
     const replacement = new Y.Doc()
     const fragment = replacement.getXmlFragment('default')
     const paragraph = new Y.XmlElement('paragraph')
@@ -257,11 +313,10 @@ describe('Socket.IO collaboration', () => {
     text.insert(0, 'Collaborative edit')
     paragraph.insert(0, [text])
     fragment.insert(0, [paragraph])
-    const update = Array.from(Y.encodeStateAsUpdate(replacement))
-    first.emit('document:change', {
+    const update = Y.encodeStateAsUpdate(replacement)
+    first.emit('document:update', {
       documentId,
       update,
-      version: firstJoin.sync!.version,
     })
 
     const payload = await Promise.race([
@@ -273,7 +328,8 @@ describe('Socket.IO collaboration', () => {
     expect(payload.version).toBe(1)
     expect(payload.update.length).toBeGreaterThan(0)
     replacement.destroy()
-    ydoc.destroy()
+    firstYdoc.destroy()
+    secondYdoc.destroy()
   })
 
   it('broadcasts presence and cursor updates', async () => {
@@ -326,10 +382,9 @@ describe('Socket.IO collaboration', () => {
     expect(join.ok).toBe(true)
 
     const error = waitForEvent<{ code: string }>(viewer, 'collaboration:error')
-    viewer.emit('document:change', {
+    viewer.emit('document:update', {
       documentId,
-      update: [0],
-      version: 0,
+      update: Uint8Array.of(0),
     })
     expect((await error).code).toBe('FORBIDDEN')
 
@@ -345,14 +400,19 @@ describe('Socket.IO collaboration', () => {
     })
     const response = await joinDocument(reconnect)
     expect(response.ok).toBe(true)
-    expect(response.sync?.state.length).toBeGreaterThan(0)
+    const reconnectedYdoc = new Y.Doc()
+    await synchronizeDocument(reconnect, documentId, reconnectedYdoc)
+    expect(yXmlFragmentToProsemirrorJSON(reconnectedYdoc.getXmlFragment('default'))).toEqual(
+      testDocument().content,
+    )
+    reconnectedYdoc.destroy()
   })
 
   it('persists collaborative edits through revision history writes', async () => {
     const client = await connectClient(userA)
-    const joined = await joinDocument(client)
+    await joinDocument(client)
     const ydoc = new Y.Doc()
-    Y.applyUpdate(ydoc, Uint8Array.from(joined.sync!.state))
+    await synchronizeDocument(client, documentId, ydoc)
     const fragment = ydoc.getXmlFragment('default')
     fragment.delete(0, fragment.length)
     const paragraph = new Y.XmlElement('paragraph')
@@ -362,10 +422,9 @@ describe('Socket.IO collaboration', () => {
     fragment.insert(0, [paragraph])
     const update = Y.encodeStateAsUpdate(ydoc)
     const persisted = waitForEvent<{ revision: number }>(client, 'document:persisted')
-    client.emit('document:change', {
+    client.emit('document:update', {
       documentId,
-      update: Array.from(update),
-      version: joined.sync!.version,
+      update,
     })
 
     expect((await persisted).revision).toBe(2)

@@ -1,4 +1,7 @@
 import { io, type Socket } from 'socket.io-client'
+import * as decoding from 'lib0/decoding'
+import * as encoding from 'lib0/encoding'
+import * as syncProtocol from 'y-protocols/sync'
 import * as Y from 'yjs'
 
 export type CollaborationStatus = 'viewing' | 'editing'
@@ -27,18 +30,21 @@ export interface CollaborationError {
   documentId?: string
 }
 
-export interface DocumentSyncPayload {
+export interface DocumentSyncMetadata {
   documentId: string
-  state: number[]
   version: number
   revision: number
   updatedAt: string
   presence: PresenceUser[]
 }
 
+export interface DocumentSyncPayload extends DocumentSyncMetadata {
+  message: Uint8Array
+}
+
 export interface DocumentJoinResponse {
   ok: boolean
-  sync?: DocumentSyncPayload
+  sync?: DocumentSyncMetadata
   error?: CollaborationError
 }
 
@@ -60,9 +66,9 @@ export interface NotificationPayload {
 
 interface ServerToClientEvents {
   'document:sync': (payload: DocumentSyncPayload) => void
-  'document:change': (payload: {
+  'document:update': (payload: {
     documentId: string
-    update: number[]
+    update: Uint8Array
     version: number
   }) => void
   'document:persisted': (payload: {
@@ -97,13 +103,11 @@ interface ClientToServerEvents {
   ) => void
   'document:leave': (payload: { documentId: string }) => void
   'document:sync': (
-    payload: { documentId: string },
-    acknowledge: (response: DocumentJoinResponse) => void,
+    payload: { documentId: string; message: Uint8Array },
   ) => void
-  'document:change': (payload: {
+  'document:update': (payload: {
     documentId: string
-    update: number[]
-    version: number
+    update: Uint8Array
   }) => void
   'presence:update': (payload: {
     documentId: string
@@ -197,9 +201,8 @@ export class SocketCollaborationProvider {
 
   private status: ConnectionStatus = 'disconnected'
   private joined = false
-  private version = 0
   private presence: PresenceUser[] = []
-  private pendingUpdates: number[][] = []
+  private pendingUpdates: Uint8Array[] = []
   private cursorTimer?: number
   private lastCursorSignature = ''
   private readonly statusListeners = new Set<(status: ConnectionStatus) => void>()
@@ -229,12 +232,11 @@ export class SocketCollaborationProvider {
     })
     this.ydoc.on('update', (update, origin) => {
       if (origin === 'socket') return
-      const encoded = Array.from(update)
       if (!this.joined) {
-        this.pendingUpdates.push(encoded)
+        this.pendingUpdates.push(update)
         return
       }
-      this.sendChange(encoded)
+      this.sendUpdate(update)
     })
     this.bindSocketListeners()
   }
@@ -261,21 +263,7 @@ export class SocketCollaborationProvider {
 
   requestSync(): void {
     if (!this.joined) return
-    this.socket.timeout(5000).emit(
-      'document:sync',
-      { documentId: this.documentId },
-      (error, response) => {
-        if (error) {
-          this.emitError({
-            code: 'DOCUMENT_UNAVAILABLE',
-            message: 'The document could not be synchronized.',
-            documentId: this.documentId,
-          })
-          return
-        }
-        if (response.ok && response.sync) this.applySync(response.sync)
-      },
-    )
+    this.sendSyncStep1()
   }
 
   onStatus(listener: (status: ConnectionStatus) => void): () => void {
@@ -338,11 +326,10 @@ export class SocketCollaborationProvider {
     })
     this.socket.io.on('reconnect_attempt', () => this.setStatus('reconnecting'))
     this.socket.io.on('reconnect_failed', () => this.setStatus('error'))
-    this.socket.on('document:sync', (payload) => this.applySync(payload))
-    this.socket.on('document:change', (payload) => {
+    this.socket.on('document:sync', (payload) => this.applySyncMessage(payload))
+    this.socket.on('document:update', (payload) => {
       if (payload.documentId !== this.documentId) return
-      Y.applyUpdate(this.ydoc, Uint8Array.from(payload.update), 'socket')
-      this.version = payload.version
+      Y.applyUpdate(this.ydoc, payload.update, 'socket')
     })
     this.socket.on('document:persisted', (payload) => {
       if (payload.documentId !== this.documentId) return
@@ -397,30 +384,73 @@ export class SocketCollaborationProvider {
           return
         }
         this.joined = true
-        this.applySync(response.sync)
+        this.applySyncMetadata(response.sync)
         this.setStatus('connected')
-        this.pendingUpdates.forEach((update) => this.sendChange(update))
+        this.sendSyncStep1()
+        this.pendingUpdates.forEach((update) => this.sendUpdate(update))
         this.pendingUpdates = []
       },
     )
   }
 
-  private applySync(payload: DocumentSyncPayload): void {
+  private applySyncMetadata(payload: DocumentSyncMetadata): void {
     if (payload.documentId !== this.documentId) return
     this.syncStartListeners.forEach((listener) => listener())
     this.awareness.clearRemoteStates()
-    Y.applyUpdate(this.ydoc, Uint8Array.from(payload.state), 'socket')
-    this.version = payload.version
     this.presence = payload.presence
     this.presenceListeners.forEach((listener) => listener(payload.presence))
-    this.syncListeners.forEach((listener) => listener(payload))
   }
 
-  private sendChange(update: number[]): void {
-    this.socket.emit('document:change', {
+  private applySyncMessage(payload: DocumentSyncPayload): void {
+    if (payload.documentId !== this.documentId) return
+    try {
+      const decoder = decoding.createDecoder(payload.message)
+      const encoder = encoding.createEncoder()
+      const messageType = syncProtocol.readSyncMessage(
+        decoder,
+        encoder,
+        this.ydoc,
+        'socket',
+        (error) => {
+          throw error
+        },
+      )
+      if (decoding.hasContent(decoder)) {
+        throw new Error('Unexpected trailing data in Yjs sync message.')
+      }
+      if (encoding.length(encoder) > 0) {
+        this.socket.emit('document:sync', {
+          documentId: this.documentId,
+          message: encoding.toUint8Array(encoder),
+        })
+      }
+      this.presence = payload.presence
+      this.presenceListeners.forEach((listener) => listener(payload.presence))
+      if (messageType === syncProtocol.messageYjsSyncStep2) {
+        this.syncListeners.forEach((listener) => listener(payload))
+      }
+    } catch {
+      this.emitError({
+        code: 'INVALID_PAYLOAD',
+        message: 'The server sent an invalid Yjs sync message.',
+        documentId: this.documentId,
+      })
+    }
+  }
+
+  private sendSyncStep1(): void {
+    const encoder = encoding.createEncoder()
+    syncProtocol.writeSyncStep1(encoder, this.ydoc)
+    this.socket.emit('document:sync', {
+      documentId: this.documentId,
+      message: encoding.toUint8Array(encoder),
+    })
+  }
+
+  private sendUpdate(update: Uint8Array): void {
+    this.socket.emit('document:update', {
       documentId: this.documentId,
       update,
-      version: this.version,
     })
   }
 

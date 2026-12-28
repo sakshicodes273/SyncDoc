@@ -53,13 +53,14 @@ does not expose JWTs to the browser or introduce a separate Yjs WebSocket server
 The backend authenticates the cookie during the Socket.IO handshake, then checks
 workspace membership and document read/write permissions for collaboration events.
 
-On join, the backend converts the saved ProseMirror JSON into a Yjs document and
-sends its encoded state. Tiptap's Collaboration extension binds the editor to the
-client Y.Doc. Local Yjs updates travel over `document:change`, are applied and
-broadcast by the server, and are persisted through the normal revision-history
-write path. Presence and cursors remain on the existing Socket.IO events. Yjs
-merges concurrent updates; the event version is used for stale-state reporting,
-not as a replacement for Yjs conflict handling.
+On join, the backend converts the saved ProseMirror JSON into a Yjs document.
+The client initiates Yjs sync-step messages over the authenticated Socket.IO
+room; state vectors let both sides exchange only missing state. Tiptap's
+Collaboration extension binds the editor to the client Y.Doc. Incremental Yjs
+updates travel over `document:update`, are applied and broadcast by the server,
+and are persisted through the normal revision-history write path. Presence and
+cursors remain on the existing Socket.IO events. Yjs handles concurrent updates;
+the event version is informational, not a conflict-resolution mechanism.
 
 ## Repository structure
 
