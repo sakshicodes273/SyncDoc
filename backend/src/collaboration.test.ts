@@ -194,6 +194,42 @@ describe('Socket.IO collaboration', () => {
     ydoc.destroy()
   })
 
+  it('creates independent Yjs documents for separately joined documents', async () => {
+    const client = await connectClient(userA)
+    const firstJoin = await joinDocument(client)
+    const secondDocumentId = '507f1f77bcf86cd799439015'
+    const secondDocument = {
+      ...testDocument(),
+      _id: new Types.ObjectId(secondDocumentId),
+      id: secondDocumentId,
+      content: {
+        type: 'doc',
+        content: [{
+          type: 'paragraph',
+          attrs: { id: 'paragraph-2' },
+          content: [{ type: 'text', text: 'Different document' }],
+        }],
+      },
+    }
+    vi.mocked(Document.findOne).mockResolvedValue(secondDocument as never)
+    const secondJoin = await joinDocument(client, workspaceId, secondDocumentId)
+
+    expect(firstJoin.ok).toBe(true)
+    expect(secondJoin.ok).toBe(true)
+    const firstYdoc = new Y.Doc()
+    const secondYdoc = new Y.Doc()
+    Y.applyUpdate(firstYdoc, Uint8Array.from(firstJoin.sync!.state))
+    Y.applyUpdate(secondYdoc, Uint8Array.from(secondJoin.sync!.state))
+    expect(yXmlFragmentToProsemirrorJSON(firstYdoc.getXmlFragment('default'))).not.toEqual(
+      yXmlFragmentToProsemirrorJSON(secondYdoc.getXmlFragment('default')),
+    )
+    expect(yXmlFragmentToProsemirrorJSON(secondYdoc.getXmlFragment('default'))).toEqual(
+      secondDocument.content,
+    )
+    firstYdoc.destroy()
+    secondYdoc.destroy()
+  })
+
   it('rejects unauthorized document room joins', async () => {
     vi.spyOn(Workspace, 'findOne').mockResolvedValue(null as never)
     const client = await connectClient(userA)
