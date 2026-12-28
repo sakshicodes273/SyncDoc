@@ -11,8 +11,9 @@ history.
 > workspace creation/listing/switching, membership authorization, role management,
 > and pending invitations remain connected to MongoDB APIs. A workspace-authorized
 > rich-text editor now persists validated ProseMirror JSON, stable block-node IDs,
-> and immutable content revisions with compare-and-swap saves. Real-time
-> collaboration and AST conflict resolution are still **not implemented**.
+> and immutable content revisions with compare-and-swap saves. Real-time editing
+> uses Yjs over the authenticated Socket.IO connection, with edits recorded as
+> document revisions. AST conflict resolution is still **not implemented**.
 
 ## Problem and objectives
 
@@ -30,7 +31,7 @@ already exist.
 | Client data/forms | TanStack Query foundation, React Hook Form, Zod |
 | Backend | Node.js, Express 5, TypeScript, REST-ready routing, Zod validation |
 | Database | MongoDB/Mongoose connection foundation; no application schemas yet |
-| Future editor/collaboration | Tiptap/ProseMirror, Socket.IO, optional Redis |
+| Editor/collaboration | Tiptap/ProseMirror, Yjs, Socket.IO; optional Redis is not configured |
 | Testing | Vitest; Supertest for the health API |
 
 ## Architecture
@@ -44,6 +45,21 @@ MongoDB connection; health checks remain available without one.
 The future AST design and limitations are documented in
 [docs/ast-conflict-resolution.md](docs/ast-conflict-resolution.md). The initial
 entity and ownership plan is in [docs/database-model-plan.md](docs/database-model-plan.md).
+
+## Real-time document synchronization
+
+The editor uses the existing Socket.IO transport and HttpOnly session cookie; it
+does not expose JWTs to the browser or introduce a separate Yjs WebSocket server.
+The backend authenticates the cookie during the Socket.IO handshake, then checks
+workspace membership and document read/write permissions for collaboration events.
+
+On join, the backend converts the saved ProseMirror JSON into a Yjs document and
+sends its encoded state. Tiptap's Collaboration extension binds the editor to the
+client Y.Doc. Local Yjs updates travel over `document:change`, are applied and
+broadcast by the server, and are persisted through the normal revision-history
+write path. Presence and cursors remain on the existing Socket.IO events. Yjs
+merges concurrent updates; the event version is used for stale-state reporting,
+not as a replacement for Yjs conflict handling.
 
 ## Repository structure
 
@@ -183,9 +199,8 @@ role authorization, pending invitations, login/registration rate limiting, stric
 origin validation, environment validation, optional MongoDB startup connection,
 centralized API errors, and health check.
 
-**Planned:** password recovery, invitation delivery and acceptance, document CRUD
-and versions, comments, Tiptap editor, Socket.IO collaboration, Redis adapter,
-notifications, and semantic AST conflict resolution. See the [data model plan](docs/database-model-plan.md) and
+**Planned:** password recovery, invitation delivery and acceptance, Redis adapter,
+and semantic AST conflict resolution. See the [data model plan](docs/database-model-plan.md) and
 [AST architecture plan](docs/ast-conflict-resolution.md).
 
 ## Security and data handling

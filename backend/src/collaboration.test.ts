@@ -5,6 +5,7 @@ import mongoose, { Types } from 'mongoose'
 import { io as createClient, type Socket } from 'socket.io-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
+import { yXmlFragmentToProsemirrorJSON } from 'y-prosemirror'
 import { env } from './config/env.js'
 import { sessionCookieName } from './middleware/authenticate.js'
 import { User } from './models/User.js'
@@ -178,6 +179,19 @@ describe('Socket.IO collaboration', () => {
     expect(response.ok).toBe(true)
     expect(response.sync?.documentId).toBe(documentId)
     expect(response.sync?.presence).toHaveLength(1)
+  })
+
+  it('seeds the Yjs document with saved ProseMirror content', async () => {
+    const client = await connectClient(userA)
+    const response = await joinDocument(client)
+    expect(response.ok).toBe(true)
+
+    const ydoc = new Y.Doc()
+    Y.applyUpdate(ydoc, Uint8Array.from(response.sync!.state))
+    expect(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment('default'))).toEqual(
+      testDocument().content,
+    )
+    ydoc.destroy()
   })
 
   it('rejects unauthorized document room joins', async () => {
