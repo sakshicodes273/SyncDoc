@@ -116,7 +116,7 @@ export function DocumentEditorPage() {
     NodeIdentity,
     ...(provider
       ? [
-          Collaboration.configure({ document: provider.ydoc }),
+          Collaboration.configure({ document: provider.ydoc, field: 'default' }),
           CollaborationCursor.configure({
             provider,
             user: {
@@ -333,12 +333,16 @@ export function DocumentEditorPage() {
 
   const handleRestored = useCallback((document: DocumentRecord) => {
     if (!editor) return
-    const normalized = normalizeDocumentJson(document.content)
-    loadingRef.current = true
-    editor.commands.setContent(normalized)
-    loadingRef.current = false
-    draftRef.current = normalized
-    setDraft(normalized)
+    if (provider) {
+      provider.refreshDocument()
+    } else {
+      const normalized = normalizeDocumentJson(document.content)
+      loadingRef.current = true
+      editor.commands.setContent(normalized)
+      loadingRef.current = false
+      draftRef.current = normalized
+      setDraft(normalized)
+    }
     titleRef.current = document.title
     setTitle(document.title)
     revisionRef.current = document.revision
@@ -352,7 +356,7 @@ export function DocumentEditorPage() {
       ['document', workspaceId, documentId],
       { document },
     )
-  }, [documentId, editor, queryClient, workspaceId])
+  }, [documentId, editor, provider, queryClient, workspaceId])
 
   const text = editor?.getText() ?? ''
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0

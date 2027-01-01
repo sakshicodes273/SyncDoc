@@ -583,6 +583,33 @@ export function attachCollaborationServer(httpServer: HttpServer): Server<
       leaveCurrentDocument(socket)
     })
 
+    socket.on('document:refresh', async (payload) => {
+      const parsed = documentPayloadSchema.safeParse(payload)
+      if (
+        !parsed.success
+        || parsed.data.documentId !== socket.data.documentId
+        || !socket.data.workspaceId
+      ) {
+        sendError(socket, 'INVALID_PAYLOAD', 'Invalid document refresh request.', parsed.success ? parsed.data.documentId : undefined)
+        return
+      }
+
+      try {
+        const document = await Document.findOne({
+          _id: parsed.data.documentId,
+          workspaceId: socket.data.workspaceId,
+        })
+        if (!isDocumentModelRecord(document)) {
+          sendError(socket, 'DOCUMENT_UNAVAILABLE', 'The document could not be refreshed.', parsed.data.documentId)
+          return
+        }
+        await getOrCreateState(document)
+      } catch (error) {
+        console.error('Unable to refresh collaborative document.', error)
+        sendError(socket, 'DOCUMENT_UNAVAILABLE', 'The document could not be refreshed.', parsed.data.documentId)
+      }
+    })
+
     socket.on('document:sync', (payload) => {
       const parsed = syncMessagePayloadSchema.safeParse(payload)
       if (!parsed.success || parsed.data.documentId !== socket.data.documentId) {

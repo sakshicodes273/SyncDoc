@@ -248,6 +248,43 @@ describe('Socket.IO collaboration', () => {
     ydoc.destroy()
   })
 
+  it('refreshes joined Yjs documents from the latest persisted revision', async () => {
+    const client = await connectClient(userA)
+    await joinDocument(client)
+    const ydoc = new Y.Doc()
+    await synchronizeDocument(client, documentId, ydoc)
+
+    const restoredDocument = {
+      ...testDocument(2),
+      content: {
+        type: 'doc',
+        content: [{
+          type: 'paragraph',
+          attrs: { id: 'paragraph-restored' },
+          content: [{ type: 'text', text: 'Restored revision' }],
+        }],
+      },
+    }
+    vi.mocked(Document.findOne).mockResolvedValue(restoredDocument as never)
+
+    const refresh = waitForEvent<{ message: Uint8Array }>(client, 'document:sync')
+    client.emit('document:refresh', { documentId })
+    const payload = await refresh
+    const decoder = decoding.createDecoder(payload.message)
+    const messageType = syncProtocol.readSyncMessage(
+      decoder,
+      encoding.createEncoder(),
+      ydoc,
+      'socket',
+    )
+
+    expect(messageType).toBe(syncProtocol.messageYjsSyncStep2)
+    expect(yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment('default'))).toEqual(
+      restoredDocument.content,
+    )
+    ydoc.destroy()
+  })
+
   it('creates independent Yjs documents for separately joined documents', async () => {
     const client = await connectClient(userA)
     const firstJoin = await joinDocument(client)

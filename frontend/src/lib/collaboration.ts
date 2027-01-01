@@ -102,6 +102,7 @@ interface ClientToServerEvents {
     acknowledge: (response: DocumentJoinResponse) => void,
   ) => void
   'document:leave': (payload: { documentId: string }) => void
+  'document:refresh': (payload: { documentId: string }) => void
   'document:sync': (
     payload: { documentId: string; message: Uint8Array },
   ) => void
@@ -264,6 +265,11 @@ export class SocketCollaborationProvider {
   requestSync(): void {
     if (!this.joined) return
     this.sendSyncStep1()
+  }
+
+  refreshDocument(): void {
+    if (!this.joined) return
+    this.socket.emit('document:refresh', { documentId: this.documentId })
   }
 
   onStatus(listener: (status: ConnectionStatus) => void): () => void {

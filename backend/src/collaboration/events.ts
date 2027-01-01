@@ -94,6 +94,7 @@ export interface ClientToServerEvents {
     acknowledge: (response: DocumentJoinResponse) => void,
   ) => void
   'document:leave': (payload: { documentId: string }) => void
+  'document:refresh': (payload: { documentId: string }) => void
   'document:sync': (
     payload: { documentId: string; message: Uint8Array },
   ) => void
